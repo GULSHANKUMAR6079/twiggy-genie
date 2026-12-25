@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Send, Sparkles, Square, UtensilsCrossed } from 'lucide-react'
+import { Send, ShoppingBag, Sparkles, Square, UtensilsCrossed } from 'lucide-react'
+import { getCartBadgeInfo } from '../cartUi'
 import { getPreviewCardStatus } from '../previewSync'
 import type { Cart, ChatMessage, OrderPreview, ToolTrace, UserProfile } from '../types'
+import { formatRupees } from './DietBadge'
 import { OrderPreviewCard } from './OrderPreviewCard'
 import { ToolTraceCard } from './ToolTraceCard'
 
@@ -15,6 +17,7 @@ const EXAMPLE_PROMPTS = [
 interface Props {
   user: UserProfile
   cart: Cart | null
+  isCartOpen: boolean
   messages: ChatMessage[]
   streamingText: string
   liveTraces: ToolTrace[]
@@ -25,12 +28,14 @@ interface Props {
   invalidatedByConfirmation: Record<string, string>
   onSend: (text: string) => Promise<void>
   onStopStream: () => void
+  onToggleCart: () => void
   onConfirmPlace: (confirmationId: string, highValueConfirmed: boolean) => Promise<void>
 }
 
 export function ChatView({
   user,
   cart,
+  isCartOpen,
   messages,
   streamingText,
   liveTraces,
@@ -41,10 +46,12 @@ export function ChatView({
   invalidatedByConfirmation,
   onSend,
   onStopStream,
+  onToggleCart,
   onConfirmPlace,
 }: Props) {
   const [input, setInput] = useState('')
   const bottomRef = useRef<HTMLDivElement | null>(null)
+  const cartBadge = getCartBadgeInfo(cart)
 
   const latestPreviewConfirmationId =
     livePreview?.confirmation_id ??
@@ -83,7 +90,44 @@ export function ChatView({
             </span>
           ))}
         </div>
-        <span className="text-[11px] text-stone-400">Powered by live MCP tools</span>
+        <div className="flex items-center gap-3">
+          <span className="hidden text-[11px] text-stone-400 sm:inline">Powered by live MCP tools</span>
+          <button
+            type="button"
+            data-testid="chat-cart-button"
+            aria-label={cartBadge.ariaLabel}
+            aria-expanded={isCartOpen}
+            onClick={onToggleCart}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold shadow-sm transition ${
+              cartBadge.hasItems
+                ? 'bg-saffron-600 text-white hover:bg-saffron-700'
+                : isCartOpen
+                  ? 'border border-saffron-300 bg-saffron-50 text-saffron-800'
+                  : 'border border-stone-200 bg-stone-50 text-stone-700 hover:border-saffron-300 hover:bg-saffron-50/60'
+            }`}
+          >
+            <ShoppingBag className="h-3.5 w-3.5" />
+            <span>Cart</span>
+            <span
+              data-testid="chat-cart-count"
+              className={`rounded-full px-1.5 py-0.5 text-[11px] font-extrabold leading-none ${
+                cartBadge.hasItems
+                  ? 'bg-white text-saffron-700'
+                  : 'bg-stone-200 text-stone-700'
+              }`}
+            >
+              {cartBadge.itemCount}
+            </span>
+            {cartBadge.totalAmount && (
+              <span
+                data-testid="chat-cart-total"
+                className="border-l border-white/30 pl-1.5 text-[11px] font-semibold"
+              >
+                {formatRupees(cartBadge.totalAmount)}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Messages area */}

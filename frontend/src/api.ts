@@ -15,7 +15,7 @@ import type {
   UserProfile,
 } from './types'
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || ''
+const API_BASE = (import.meta.env?.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || ''
 
 export function getApiBase(): string {
   return API_BASE

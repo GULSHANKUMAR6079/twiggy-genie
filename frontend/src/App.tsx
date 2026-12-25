@@ -10,6 +10,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react'
 import { api, ApiError, streamChatMessage } from './api'
+import { getInitialCartOpen } from './cartUi'
 import { AuthView } from './components/AuthView'
 import { CartPanel } from './components/CartPanel'
 import { ChatView } from './components/ChatView'
@@ -42,7 +43,9 @@ export function App() {
   const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(sessionStorage.getItem(TOKEN_STORAGE_KEY)))
 
   const [tab, setTab] = useState<NavTab>('chat')
-  const [mobileCartOpen, setMobileCartOpen] = useState(false)
+  const [isCartOpen, setIsCartOpen] = useState<boolean>(() =>
+    getInitialCartOpen(typeof window !== 'undefined' ? window.innerWidth : undefined),
+  )
 
   const [cart, setCart] = useState<Cart | null>(null)
   const [orders, setOrders] = useState<Order[]>([])
@@ -123,6 +126,17 @@ export function App() {
       setAuthChecking(false)
     }
   }, [bootstrapSession])
+
+  useEffect(() => {
+    if (!isCartOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && window.innerWidth < 1280) {
+        setIsCartOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isCartOpen])
 
   const handleLogout = async () => {
     if (token) {
@@ -213,7 +227,7 @@ export function App() {
           },
           onCartUpdate: (c) => {
             setCart(c)
-            setActivePreview(null)
+            setActivePreview((prev) => (prev && prev.cart_version === c.version ? prev : null))
           },
           onPreview: (p) => {
             setLivePreview(p)
@@ -305,6 +319,29 @@ export function App() {
     }
   }
 
+  const handleUpdateCartQty = async (itemId: string, qty: number) => {
+    if (!token) return
+    const c =
+      qty <= 0
+        ? await api.deleteCartItem(token, itemId)
+        : await api.updateCartItem(token, itemId, qty)
+    setCart(c)
+    setActivePreview(null)
+  }
+
+  const handleClearCart = async () => {
+    if (!token) return
+    const c = await api.clearCart(token)
+    setCart(c)
+    setActivePreview(null)
+  }
+
+  const handlePreviewOrder = async () => {
+    if (!token) return
+    const prev = await api.previewOrder(token)
+    setActivePreview(prev)
+  }
+
   if (authChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] text-sm text-stone-500">
@@ -362,6 +399,31 @@ export function App() {
               {label}
             </button>
           ))}
+          <button
+            type="button"
+            data-testid="sidebar-cart-button"
+            aria-expanded={isCartOpen}
+            onClick={() => setIsCartOpen((v) => !v)}
+            className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition ${
+              isCartOpen
+                ? 'bg-saffron-50 text-saffron-700'
+                : 'text-stone-600 hover:bg-stone-50'
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <ShoppingBag className="h-4 w-4" />
+              Cart
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                (cart?.item_count || 0) > 0
+                  ? 'bg-saffron-600 text-white'
+                  : 'bg-stone-100 text-stone-500'
+              }`}
+            >
+              {cart?.item_count || 0}
+            </span>
+          </button>
         </nav>
 
         <div className="mt-4 flex-1 overflow-y-auto border-t border-stone-100 px-2 pt-3">
@@ -434,8 +496,11 @@ export function App() {
             ))}
             <button
               type="button"
-              onClick={() => setMobileCartOpen((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-2.5 py-1 text-white"
+              data-testid="mobile-cart-button"
+              aria-label={`Cart (${cart?.item_count || 0})`}
+              aria-expanded={isCartOpen}
+              onClick={() => setIsCartOpen((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg bg-saffron-600 px-2.5 py-1 text-white"
             >
               <ShoppingBag className="h-3.5 w-3.5" /> {cart?.item_count || 0}
             </button>
@@ -447,6 +512,7 @@ export function App() {
             <ChatView
               user={user}
               cart={cart}
+              isCartOpen={isCartOpen}
               messages={messages}
               streamingText={streamingText}
               liveTraces={liveTraces}
@@ -457,6 +523,7 @@ export function App() {
               invalidatedByConfirmation={invalidatedByConfirmation}
               onSend={handleSendMessage}
               onStopStream={() => streamAbortRef.current?.abort()}
+              onToggleCart={() => setIsCartOpen((v) => !v)}
               onConfirmPlace={handleConfirmPlace}
             />
           )}
@@ -487,67 +554,45 @@ export function App() {
         </main>
       </div>
 
-      {/* Right Cart Panel (desktop) */}
-      <div className="hidden w-80 shrink-0 xl:block">
-        <CartPanel
-          cart={cart}
-          activePreview={activePreview}
-          placedByConfirmation={placedByConfirmation}
-          invalidatedByConfirmation={invalidatedByConfirmation}
-          onUpdateQty={async (itemId, qty) => {
-            const c = await api.updateCartItem(token, itemId, qty)
-            setCart(c)
-            setActivePreview(null)
-          }}
-          onClearCart={async () => {
-            const c = await api.clearCart(token)
-            setCart(c)
-            setActivePreview(null)
-          }}
-          onPreviewOrder={async () => {
-            const prev = await api.previewOrder(token)
-            setActivePreview(prev)
-          }}
-          onConfirmPlace={handleConfirmPlace}
-        />
-      </div>
+      {/* Right Cart Panel (wide desktop >= 1280px) */}
+      {isCartOpen && (
+        <div className="hidden w-80 shrink-0 xl:block">
+          <CartPanel
+            cart={cart}
+            activePreview={activePreview}
+            placedByConfirmation={placedByConfirmation}
+            invalidatedByConfirmation={invalidatedByConfirmation}
+            onUpdateQty={handleUpdateCartQty}
+            onClearCart={handleClearCart}
+            onPreviewOrder={handlePreviewOrder}
+            onConfirmPlace={handleConfirmPlace}
+            onClose={() => setIsCartOpen(false)}
+          />
+        </div>
+      )}
 
-      {/* Mobile Cart Drawer */}
-      {mobileCartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 xl:hidden">
-          <div className="h-full w-80 max-w-full bg-white shadow-xl">
-            <div className="flex justify-end border-b border-stone-200 p-2">
-              <button
-                type="button"
-                onClick={() => setMobileCartOpen(false)}
-                className="rounded-lg px-2.5 py-1 text-xs font-bold text-stone-500"
-              >
-                Close
-              </button>
-            </div>
-            <div className="h-[calc(100%-41px)]">
-              <CartPanel
-                cart={cart}
-                activePreview={activePreview}
-                placedByConfirmation={placedByConfirmation}
-                invalidatedByConfirmation={invalidatedByConfirmation}
-                onUpdateQty={async (itemId, qty) => {
-                  const c = await api.updateCartItem(token, itemId, qty)
-                  setCart(c)
-                  setActivePreview(null)
-                }}
-                onClearCart={async () => {
-                  const c = await api.clearCart(token)
-                  setCart(c)
-                  setActivePreview(null)
-                }}
-                onPreviewOrder={async () => {
-                  const prev = await api.previewOrder(token)
-                  setActivePreview(prev)
-                }}
-                onConfirmPlace={handleConfirmPlace}
-              />
-            </div>
+      {/* Slide-over Cart Drawer (mobile, tablet, and standard 1024-1279px laptops) */}
+      {isCartOpen && (
+        <div
+          data-testid="cart-drawer-backdrop"
+          className="fixed inset-0 z-50 flex justify-end bg-black/40 xl:hidden"
+          onClick={() => setIsCartOpen(false)}
+        >
+          <div
+            className="h-full w-80 max-w-full bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <CartPanel
+              cart={cart}
+              activePreview={activePreview}
+              placedByConfirmation={placedByConfirmation}
+              invalidatedByConfirmation={invalidatedByConfirmation}
+              onUpdateQty={handleUpdateCartQty}
+              onClearCart={handleClearCart}
+              onPreviewOrder={handlePreviewOrder}
+              onConfirmPlace={handleConfirmPlace}
+              onClose={() => setIsCartOpen(false)}
+            />
           </div>
         </div>
       )}

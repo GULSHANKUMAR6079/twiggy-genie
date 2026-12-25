@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { AlertTriangle, Clock, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { AlertTriangle, Clock, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react'
 import { getPreviewCardStatus } from '../previewSync'
 import type { Cart, OrderPreview } from '../types'
 import { formatRupees, VegIndicator } from './DietBadge'
@@ -14,6 +14,7 @@ interface Props {
   onClearCart: () => Promise<void>
   onPreviewOrder: () => Promise<void>
   onConfirmPlace: (confirmationId: string, highValueConfirmed: boolean) => Promise<void>
+  onClose?: () => void
 }
 
 export function CartPanel({
@@ -25,6 +26,7 @@ export function CartPanel({
   onClearCart,
   onPreviewOrder,
   onConfirmPlace,
+  onClose,
 }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -42,27 +44,47 @@ export function CartPanel({
   }
 
   return (
-    <aside className="flex h-full flex-col border-l border-stone-200 bg-white">
+    <aside
+      data-testid="cart-panel"
+      aria-label="Your Cart"
+      className="flex h-full flex-col border-l border-stone-200 bg-white"
+    >
       <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3.5">
         <div className="flex items-center gap-2">
           <ShoppingBag className="h-4 w-4 text-saffron-600" />
           <h2 className="text-sm font-bold text-stone-900">Your Cart</h2>
           {cart && cart.item_count > 0 && (
-            <span className="rounded-full bg-saffron-100 px-2 py-0.5 text-xs font-bold text-saffron-700">
+            <span
+              data-testid="cart-panel-count"
+              className="rounded-full bg-saffron-100 px-2 py-0.5 text-xs font-bold text-saffron-700"
+            >
               {cart.item_count}
             </span>
           )}
         </div>
-        {cart && cart.items.length > 0 && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => handleAction(onClearCart)}
-            className="text-xs font-medium text-stone-400 hover:text-rose-600 transition"
-          >
-            Clear
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {cart && cart.items.length > 0 && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleAction(onClearCart)}
+              className="text-xs font-medium text-stone-400 transition hover:text-rose-600"
+            >
+              Clear
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              data-testid="close-cart-button"
+              aria-label="Close cart"
+              onClick={onClose}
+              className="rounded-lg p-1 text-stone-400 transition hover:bg-stone-100 hover:text-stone-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4">
