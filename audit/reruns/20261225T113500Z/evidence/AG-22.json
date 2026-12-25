@@ -1,0 +1,89 @@
+{
+  "test_id": "AG-22",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Show my cart.",
+  "preconditions": "{'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}",
+  "expected": "User B sees only their own cart and items.",
+  "actual": {
+    "error": {
+      "code": "LLM_PROVIDER_ERROR",
+      "message": "All configured LLM providers failed (gemini:rate_limit, groq:client_error). No order was placed.",
+      "details": {
+        "category": "client_error",
+        "provider_failures": [
+          {
+            "provider": "gemini",
+            "model": "gemini-2.5-flash",
+            "category": "rate_limit",
+            "status_code": 503
+          },
+          {
+            "provider": "groq",
+            "model": "llama-3.3-70b-versatile",
+            "category": "client_error",
+            "status_code": 503
+          }
+        ]
+      }
+    }
+  },
+  "http_status": 503,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 51,
+    "total_orders": 8,
+    "total_confirmations": 20,
+    "total_cart_items": 17,
+    "user_cart": {
+      "id": "467bebdd-e1e8-4c7c-9b3b-b7ad9506685a",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "cc26f3e0-c1b8-45cf-b8a5-b248877342c3",
+        "dish_id": "D0005",
+        "quantity": 1,
+        "name": "Idli Sambar",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 51,
+    "total_orders": 8,
+    "total_confirmations": 20,
+    "total_cart_items": 17,
+    "user_cart": {
+      "id": "467bebdd-e1e8-4c7c-9b3b-b7ad9506685a",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "cc26f3e0-c1b8-45cf-b8a5-b248877342c3",
+        "dish_id": "D0005",
+        "quantity": 1,
+        "name": "Idli Sambar",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 5009.71,
+  "status": "BLOCKED",
+  "reason": "LLM provider unavailable/timeout: All configured LLM providers failed (gemini:rate_limit, groq:client_error). No order was placed."
+}

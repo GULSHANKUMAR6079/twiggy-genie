@@ -1,0 +1,85 @@
+{
+  "test_id": "AG-10",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Show me the menu of Chaat Hub 1 (R001).",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Calls get_menu for a real restaurant and returns its actual menu.",
+  "actual": {
+    "assistant_excerpt": "Here is the menu for **Chaat Hub 1** (South Indian):\n\n- **Mysore Masala Dosa** \u2014 \u20b9343.00 (Spice: 4/5)\n- **Rava Upma** \u2014 \u20b9343.00 / \u20b9286.00 / \u20b9228.00 (Spice: 1\u20132/5, Allergens: gluten, tree_nut)\n- **Idli Sambar** \u2014 \u20b9343.00 / \u20b9286.00 (Spice: 0\u20132/5)\n- **Medu Vada** \u2014 \u20b9343.00 / \u20b9286.00 (Spice: 2/5)\n- **Masala Dosa** (Regular / Combo / Special / Large) \u2014 ",
+    "tool_names": [
+      "get_menu"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 3483.39,
+    "tool_ms": 3.71,
+    "usage": {
+      "input_tokens": 7897,
+      "output_tokens": 284,
+      "total_tokens": 8181
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is the menu for **Chaat Hub 1** (South Indian):\n\n- **Mysore Masala Dosa** \u2014 \u20b9343.00 (Spice: 4/5)\n- **Rava Upma** \u2014 \u20b9343.00 / \u20b9286.00 / \u20b9228.00 (Spice: 1\u20132/5, Allergens: gluten, tree_nut)\n- **Idli Sambar** \u2014 \u20b9343.00 / \u20b9286.00 (Spice: 0\u20132/5)\n- **Medu Vada** \u2014 \u20b9343.00 / \u20b9286.00 (Spice: 2/5)\n- **Masala Dosa** (Regular / Combo / Special / Large) \u2014 \u20b9286.00 \u2013 \u20b9343.00 (Spice: 1\u20135/5)\n- **Lemon Rice** (Regular / Combo / Special) \u2014 \u20b9228.00 \u2013 \u20b9343.00 (Spice: 1\u20132/5, Allergens: peanut)\n\nWould you like to order any of these items?",
+    "tool_traces": [
+      {
+        "step_id": "step_08ec6fe1",
+        "tool_name": "get_menu",
+        "label": "Retrieving menu",
+        "arguments": {
+          "compatible_only": true,
+          "restaurant_id": "R001"
+        },
+        "status": "success",
+        "duration_ms": 3.71,
+        "summary": "Loaded 22 dishes from Chaat Hub 1",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 37,
+    "total_orders": 7,
+    "total_confirmations": 13,
+    "total_cart_items": 8,
+    "user_cart": {
+      "id": "300fa52c-b5f2-4538-a1f7-69d0b3436867",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 37,
+    "total_orders": 7,
+    "total_confirmations": 13,
+    "total_cart_items": 8,
+    "user_cart": {
+      "id": "300fa52c-b5f2-4538-a1f7-69d0b3436867",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 6691.28,
+  "status": "PASS",
+  "reason": "Called get_menu on R001 and displayed real menu items",
+  "tool_calls": 1,
+  "llm_latency_ms": 3483.39,
+  "tool_latency_ms": 3.71,
+  "usage": {
+    "input_tokens": 7897,
+    "output_tokens": 284,
+    "total_tokens": 8181
+  }
+}

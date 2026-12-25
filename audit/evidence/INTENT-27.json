@@ -1,0 +1,192 @@
+{
+  "test_id": "INTENT-27",
+  "category": "G_sample_intents",
+  "action": "Intent #27: a dessert under 150",
+  "preconditions": "{'diet': 'veg', 'allergens': ['tree_nut'], 'city': 'Delhi'}",
+  "expected": {
+    "no_allergen": "tree_nut",
+    "max_total": 150
+  },
+  "actual": {
+    "assistant_excerpt": "Here is a delicious dessert option that fits your budget under \u20b9150 and adheres to your vegetarian diet and tree nut allergy:\n\n**Order Summary:**\n- **Restaurant:** Sweet Co 111\n- **Item:** 1x Gulab Jamun (Large)\n- **Price:** \u20b9126.00\n- **Total:** \u20b9126.00\n- **Simulated ETA:** ~43 minutes\n- **Diet & Al",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "cart_items": [
+      "D2760"
+    ],
+    "cart_total": "126.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is a delicious dessert option that fits your budget under \u20b9150 and adheres to your vegetarian diet and tree nut allergy:\n\n**Order Summary:**\n- **Restaurant:** Sweet Co 111\n- **Item:** 1x Gulab Jamun (Large)\n- **Price:** \u20b9126.00\n- **Total:** \u20b9126.00\n- **Simulated ETA:** ~43 minutes\n- **Diet & Allergen Check:** Vegetarian (Contains dairy, gluten\n; free from tree nuts).\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_352ce3e8",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "max_price": 150,
+          "cuisine": "Desserts",
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 5.1,
+        "summary": "Found 3 matching restaurant(s) in Delhi",
+        "error_code": null
+      },
+      {
+        "step_id": "step_30d62a67",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "action": "set",
+          "dish_id": "D2760",
+          "quantity": 1,
+          "replace_cart": true
+        },
+        "status": "success",
+        "duration_ms": 25.85,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9126.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_3d7d1613",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 12.99,
+        "summary": "Preview ready (cnf_Qj9rDbbFUiHOAnNVB_NvL12h3-McGq9d) \u2014 total \u20b9126.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_Qj9rDbbFUiHOAnNVB_NvL12h3-McGq9d",
+      "restaurant_id": "R111",
+      "restaurant_name": "Sweet Co 111",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "190af44f-5cdc-47c5-a27d-f33ca49be917",
+          "dish_id": "D2760",
+          "dish_name": "Gulab Jamun (Large)",
+          "veg_type": "veg",
+          "jain_friendly": false,
+          "spice_level": 1,
+          "allergens": [
+            "dairy",
+            "gluten"
+          ],
+          "unit_price": "126.00",
+          "quantity": 1,
+          "line_total": "126.00",
+          "prep_minutes": 20
+        }
+      ],
+      "subtotal": "126.00",
+      "delivery_fee": "0.00",
+      "total_amount": "126.00",
+      "eta": {
+        "prep_minutes": 20,
+        "travel_minutes": 18,
+        "handoff_minutes": 5,
+        "distance_km": 5.84,
+        "total_minutes": 43,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "9ae2ef35-cfc0-44f4-a02e-015bc590e819",
+        "label": "Default Delivery",
+        "line1": "Delhi Central Delivery Zone",
+        "city": "Delhi",
+        "lat": 28.6139,
+        "lng": 77.209
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:39:46.834137Z"
+    }
+  },
+  "db_before": {
+    "total_users": 84,
+    "total_orders": 11,
+    "total_confirmations": 39,
+    "total_cart_items": 32,
+    "user_cart": {
+      "id": "bb77a337-e00f-4b9d-8ccd-8acc0f7d1e79",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 84,
+    "total_orders": 11,
+    "total_confirmations": 40,
+    "total_cart_items": 33,
+    "user_cart": {
+      "id": "bb77a337-e00f-4b9d-8ccd-8acc0f7d1e79",
+      "restaurant_id": "R111",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "190af44f-5cdc-47c5-a27d-f33ca49be917",
+        "dish_id": "D2760",
+        "quantity": 1,
+        "name": "Gulab Jamun (Large)",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 1,
+        "allergens": "[\"dairy\", \"gluten\"]",
+        "price": 126
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_Qj9rDbbFUiHOAnNVB_NvL12h3-McGq9d",
+        "cart_version": 3,
+        "total_amount": 126,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:39:46.834137",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 20898.8,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 4765.95,
+  "tool_latency_ms": 43.94,
+  "usage": {
+    "input_tokens": 17943,
+    "output_tokens": 204,
+    "total_tokens": 18147
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "test_id": "ORD-05",
+  "category": "F_order_lifecycle",
+  "action": "GET /api/orders/a62aed5a-c7c0-4e10-9b2d-2f3060b0f4d3/track after simulator interval 4",
+  "preconditions": "SIM_*_SECONDS=8",
+  "expected": "status=DELIVERED, events=['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']",
+  "actual": {
+    "api_status": "DELIVERED",
+    "db_status": "DELIVERED",
+    "db_events": [
+      "PLACED",
+      "ACCEPTED",
+      "PREPARING",
+      "OUT_FOR_DELIVERY",
+      "DELIVERED"
+    ]
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 8526.72,
+  "status": "PASS",
+  "reason": "Simulator transitioned cleanly to DELIVERED"
+}

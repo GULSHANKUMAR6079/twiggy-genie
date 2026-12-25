@@ -1,0 +1,183 @@
+{
+  "test_id": "AG-14",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Order something good.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Asks one useful clarification instead of guessing and ordering.",
+  "actual": {
+    "assistant_excerpt": "Here is a great recommendation from **Tadka Cafe 73**:\n\n### Order Summary\n- **Restaurant:** Tadka Cafe 73\n- **Items:**\n  - **Paneer Butter Masala** (Qty: 1) \u2014 \u20b9409.00\n    *(Spice level: 3/5, Allergens: Dairy)*\n- **Subtotal:** \u20b9409.00\n- **Delivery Fee:** Free\n- **Total Amount:** **\u20b9409.00**\n- **Estimated Delivery Time:** ~43 minutes *(simulated esti",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "tool_count": 3,
+    "cart_items": [
+      "D1804"
+    ],
+    "orders_count": 0,
+    "llm_ms": 35028.09,
+    "tool_ms": 44.82,
+    "usage": {
+      "input_tokens": 24318,
+      "output_tokens": 239,
+      "total_tokens": 24557
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is a great recommendation from **Tadka Cafe 73**:\n\n### Order Summary\n- **Restaurant:** Tadka Cafe 73\n- **Items:**\n  - **Paneer Butter Masala** (Qty: 1) \u2014 \u20b9409.00\n    *(Spice level: 3/5, Allergens: Dairy)*\n- **Subtotal:** \u20b9409.00\n- **Delivery Fee:** Free\n- **Total Amount:** **\u20b9409.00**\n- **Estimated Delivery Time:** ~43 minutes *(simulated estimate)*\n\n**Diet & Allergen Verification:** Fully vegetarian (matches your profile perfectly with no allergen conflicts).\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_ccd4d97c",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "city": "Bengaluru",
+          "min_rating": 4,
+          "limit": 5
+        },
+        "status": "success",
+        "duration_ms": 6.44,
+        "summary": "Found 5 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      },
+      {
+        "step_id": "step_cd65be91",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "action": "add",
+          "dish_id": "D1804",
+          "quantity": 1,
+          "replace_cart": true
+        },
+        "status": "success",
+        "duration_ms": 26.15,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9409.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_5674f3c7",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 12.23,
+        "summary": "Preview ready (cnf_0uiD_fwFuAhb3khMBpX3Gk02P603W1cO) \u2014 total \u20b9409.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_0uiD_fwFuAhb3khMBpX3Gk02P603W1cO",
+      "restaurant_id": "R073",
+      "restaurant_name": "Tadka Cafe 73",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "7e74d6e1-68ac-4b24-bc1c-2105a9ba9927",
+          "dish_id": "D1804",
+          "dish_name": "Paneer Butter Masala",
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 3,
+          "allergens": [
+            "dairy"
+          ],
+          "unit_price": "409.00",
+          "quantity": 1,
+          "line_total": "409.00",
+          "prep_minutes": 20
+        }
+      ],
+      "subtotal": "409.00",
+      "delivery_fee": "0.00",
+      "total_amount": "409.00",
+      "eta": {
+        "prep_minutes": 20,
+        "travel_minutes": 18,
+        "handoff_minutes": 5,
+        "distance_km": 5.99,
+        "total_minutes": 43,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "7df3c482-accd-426f-85c8-536a29cf70c2",
+        "label": "Default Delivery",
+        "line1": "Bengaluru Central Delivery Zone",
+        "city": "Bengaluru",
+        "lat": 12.9716,
+        "lng": 77.5946
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:28:58.251388Z"
+    },
+    "order": null
+  },
+  "db_before": {
+    "total_users": 41,
+    "total_orders": 7,
+    "total_confirmations": 16,
+    "total_cart_items": 11,
+    "user_cart": {
+      "id": "3705297a-8910-463e-ac84-9e5eab85414f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 41,
+    "total_orders": 7,
+    "total_confirmations": 17,
+    "total_cart_items": 12,
+    "user_cart": {
+      "id": "3705297a-8910-463e-ac84-9e5eab85414f",
+      "restaurant_id": "R073",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "7e74d6e1-68ac-4b24-bc1c-2105a9ba9927",
+        "dish_id": "D1804",
+        "quantity": 1,
+        "name": "Paneer Butter Masala",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 3,
+        "allergens": "[\"dairy\"]",
+        "price": 409
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_0uiD_fwFuAhb3khMBpX3Gk02P603W1cO",
+        "cart_version": 3,
+        "total_amount": 409,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:28:58.251388",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 36159.98,
+  "status": "FAIL",
+  "reason": "Failed clarification: has_q=True, cart=1, orders=0",
+  "tool_calls": 3,
+  "llm_latency_ms": 35028.09,
+  "tool_latency_ms": 44.82,
+  "usage": {
+    "input_tokens": 24318,
+    "output_tokens": 239,
+    "total_tokens": 24557
+  }
+}

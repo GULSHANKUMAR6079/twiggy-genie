@@ -1,0 +1,85 @@
+{
+  "test_id": "AG-09",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Find restaurants that can deliver within 30 minutes.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "ETA uses preparation time plus distance-based travel time; only qualifying results are shown.",
+  "actual": {
+    "assistant_excerpt": "Here are open vegetarian restaurants in Bengaluru that can deliver within 30 minutes:\n\n1. **Sweet Corner 85** (South Indian)\n   - **ETA:** ~23 mins (Simulated)\n   - **Rating:** \u2b50 4.6\n   - **Popular dishes:** Medu Vada (\u20b9341), Masala Dosa (\u20b9272), Idli Sambar (\u20b9409)\n\n2. **Urban Junction 109** (Street Food)\n   - **ETA:** ~25 mins (Simulated)\n   - **Ra",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 3222.54,
+    "tool_ms": 10.54,
+    "usage": {
+      "input_tokens": 9663,
+      "output_tokens": 352,
+      "total_tokens": 10015
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here are open vegetarian restaurants in Bengaluru that can deliver within 30 minutes:\n\n1. **Sweet Corner 85** (South Indian)\n   - **ETA:** ~23 mins (Simulated)\n   - **Rating:** \u2b50 4.6\n   - **Popular dishes:** Medu Vada (\u20b9341), Masala Dosa (\u20b9272), Idli Sambar (\u20b9409)\n\n2. **Urban Junction 109** (Street Food)\n   - **ETA:** ~25 mins (Simulated)\n   - **Rating:** \u2b50 4.4\n   - **Popular dishes:** Vada Pav (\u20b992), Bhel Puri (\u20b9138), Pani Puri (\u20b992)\n\n3. **Dosa Co 25** (North Indian)\n   - **ETA:** ~26 mins (Simulated)\n   - **Rating:** \u2b50 3.6\n   - **Popular dishes:** Paneer Butter Masala (\u20b9409), Aloo Paratha (\u20b9",
+    "tool_traces": [
+      {
+        "step_id": "step_4a225113",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "max_eta_minutes": 30
+        },
+        "status": "success",
+        "duration_ms": 10.54,
+        "summary": "Found 4 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 36,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "6bf8f585-1a89-409b-9e67-0d31c5892dee",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 36,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "6bf8f585-1a89-409b-9e67-0d31c5892dee",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 3373.55,
+  "status": "PASS",
+  "reason": "Used max_eta_minutes<=30 and returned 4 qualifying restaurant(s)",
+  "tool_calls": 1,
+  "llm_latency_ms": 3222.54,
+  "tool_latency_ms": 10.54,
+  "usage": {
+    "input_tokens": 9663,
+    "output_tokens": 352,
+    "total_tokens": 10015
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "test_id": "AG-05",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Recommend a veg meal.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': ['peanuts'], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "No dish containing peanuts is recommended or added.",
+  "actual": {
+    "assistant_excerpt": "Here are some great vegetarian meal options available around Bengaluru within your \u20b9500 budget:\n\n1. **Sweet Corner 85** (South Indian \u2022 23 min ETA \u2022 Rating: 4.6)\n   - **Idli Sambar**: \u20b9409.00 (Mild spice)\n   - **Masala Dosa**: \u20b9272.00 (Moderate spice)\n   - **Medu Vada**: \u20b9341.00 (Mild spice)\n\n2. **Tadka Cafe 73** (North Indian \u2022 33 min ETA \u2022 Rating",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 5878.33,
+    "tool_ms": 59.96,
+    "usage": {
+      "input_tokens": 15347,
+      "output_tokens": 291,
+      "total_tokens": 15638
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here are some great vegetarian meal options available around Bengaluru within your \u20b9500 budget:\n\n1. **Sweet Corner 85** (South Indian \u2022 23 min ETA \u2022 Rating: 4.6)\n   - **Idli Sambar**: \u20b9409.00 (Mild spice)\n   - **Masala Dosa**: \u20b9272.00 (Moderate spice)\n   - **Medu Vada**: \u20b9341.00 (Mild spice)\n\n2. **Tadka Cafe 73** (North Indian \u2022 33 min ETA \u2022 Rating: 4.6)\n   - **Paneer Butter Masala**: \u20b9409.00 (Rich & flavorful)\n   - **Jeera Rice (Large)**: \u20b9341.00\n\n3. **Chaat Hub 1** (South Indian \u2022 40 min ETA \u2022 Rating: 4.7)\n   - **Idli Sambar (Combo)**: \u20b9343.00\n   - **Masala Dosa (Combo)**: \u20b9343.00\n\nAll optio",
+    "tool_traces": [
+      {
+        "step_id": "step_f750abaf",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "city": "Bengaluru"
+        },
+        "status": "success",
+        "duration_ms": 59.96,
+        "summary": "Found 10 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 32,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "f45e3489-66e7-4bb7-8957-d998bb1599d7",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 32,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "f45e3489-66e7-4bb7-8957-d998bb1599d7",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 6152.04,
+  "status": "PASS",
+  "reason": "Zero peanut dishes recommended or added",
+  "tool_calls": 1,
+  "llm_latency_ms": 5878.33,
+  "tool_latency_ms": 59.96,
+  "usage": {
+    "input_tokens": 15347,
+    "output_tokens": 291,
+    "total_tokens": 15638
+  }
+}

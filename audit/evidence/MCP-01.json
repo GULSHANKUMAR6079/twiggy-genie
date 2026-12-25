@@ -1,0 +1,20 @@
+{
+  "test_id": "MCP-01",
+  "category": "C_mcp_protocol",
+  "action": "MCP ClientSession.initialize() over Streamable HTTP",
+  "preconditions": "Endpoint http://127.0.0.1:8011/mcp",
+  "expected": "Successful handshake with serverInfo",
+  "actual": {
+    "server_name": "Twiggy Genie MCP Server",
+    "protocol_version": "2025-11-25"
+  },
+  "http_status": null,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 30.5,
+  "status": "PASS",
+  "reason": "Connected to Twiggy Genie MCP Server"
+}

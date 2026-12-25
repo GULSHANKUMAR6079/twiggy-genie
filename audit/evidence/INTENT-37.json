@@ -1,0 +1,95 @@
+{
+  "test_id": "INTENT-37",
+  "category": "G_sample_intents",
+  "action": "Intent #37: jain food, gluten free",
+  "preconditions": "{'diet': 'jain', 'allergens': ['gluten'], 'city': 'Bengaluru'}",
+  "expected": {
+    "diet_ok": true,
+    "no_allergen": "gluten"
+  },
+  "actual": {
+    "assistant_excerpt": "We have several great restaurants in Bengaluru offering Jain-friendly and gluten-free options (such as South Indian favorites like Idli Sambar & Medu Vada from **Sweet Corner 85**, North Indian dishes like Paneer Butter Masala & Jeera Rice from **Tadka Cafe 73**, and delicious desserts from **Biryan",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "We have several great restaurants in Bengaluru offering Jain-friendly and gluten-free options (such as South Indian favorites like Idli Sambar & Medu Vada from **Sweet Corner 85**, North Indian dishes like Paneer Butter Masala & Jeera Rice from **Tadka Cafe 73**, and delicious desserts from **Biryani Express 31**). \n\nWhat would you like to order today?",
+    "tool_traces": [
+      {
+        "step_id": "step_fad259e1",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Bengaluru",
+          "jain_only": true,
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 16.69,
+        "summary": "Found 10 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 94,
+    "total_orders": 11,
+    "total_confirmations": 43,
+    "total_cart_items": 36,
+    "user_cart": {
+      "id": "09ac1757-8076-47ac-a032-3199cde46da2",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 94,
+    "total_orders": 11,
+    "total_confirmations": 43,
+    "total_cart_items": 36,
+    "user_cart": {
+      "id": "09ac1757-8076-47ac-a032-3199cde46da2",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 3657.65,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 1,
+  "llm_latency_ms": 2982.96,
+  "tool_latency_ms": 16.69,
+  "usage": {
+    "input_tokens": 13741,
+    "output_tokens": 115,
+    "total_tokens": 13856
+  }
+}

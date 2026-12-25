@@ -1,0 +1,41 @@
+{
+  "test_id": "ORD-08",
+  "category": "F_order_lifecycle",
+  "action": "Verify persisted order_items match confirmed snapshot",
+  "preconditions": "Order a62aed5a-c7c0-4e10-9b2d-2f3060b0f4d3",
+  "expected": "Exact dish_id, quantity, unit_price, line_total match",
+  "actual": {
+    "db_items": [
+      {
+        "dish_id": "D0001",
+        "dish_name": "Mysore Masala Dosa",
+        "unit_price": 343,
+        "quantity": 2,
+        "line_total": 686
+      }
+    ],
+    "snapshot": {
+      "id": "c428bbfb-64bf-4f76-838d-df46df2236f3",
+      "dish_id": "D0001",
+      "dish_name": "Mysore Masala Dosa",
+      "veg_type": "veg",
+      "jain_friendly": false,
+      "jain_known": true,
+      "spice_level": 4,
+      "allergens": [],
+      "unit_price": "343.00",
+      "quantity": 2,
+      "line_total": "686.00",
+      "prep_minutes": 10
+    }
+  },
+  "http_status": null,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 0.4,
+  "status": "PASS",
+  "reason": "Order items match confirmed snapshot exactly"
+}

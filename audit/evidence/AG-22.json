@@ -1,0 +1,108 @@
+{
+  "test_id": "AG-22",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Show my cart.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=User A has D0001 (Mysore Masala Dosa), User B has D0005 (Idli Sambar)",
+  "expected": "User B sees only their own cart and items.",
+  "actual": {
+    "assistant_excerpt": "5    \nHere is your current cart:\n\n* **Restaurant:** Chaat Hub 1 (Open)\n* **Items:**\n  * **Idli Sambar** (Quantity: 1) \u2014 \u20b9286.00 (Veg, Jain-friendly, Mild spice level 2)\n* **Subtotal:** \u20b9286.00\n* **Delivery Fee:** \u20b90.00\n* **Total Amount:** \u20b9286.00\n* **Simulated Delivery ETA:** ~60 minutes\n\nEverything in your cart is safe for your vegetarian diet and",
+    "tool_names": [
+      "view_cart"
+    ],
+    "tool_count": 1,
+    "cart_items": [
+      "D0005"
+    ],
+    "orders_count": 0,
+    "llm_ms": 2873.68,
+    "tool_ms": 1.45,
+    "usage": {
+      "input_tokens": 4949,
+      "output_tokens": 149,
+      "total_tokens": 5098
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "5    \nHere is your current cart:\n\n* **Restaurant:** Chaat Hub 1 (Open)\n* **Items:**\n  * **Idli Sambar** (Quantity: 1) \u2014 \u20b9286.00 (Veg, Jain-friendly, Mild spice level 2)\n* **Subtotal:** \u20b9286.00\n* **Delivery Fee:** \u20b90.00\n* **Total Amount:** \u20b9286.00\n* **Simulated Delivery ETA:** ~60 minutes\n\nEverything in your cart is safe for your vegetarian diet and has no allergens. Would you like to proceed to preview and place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_b6bfcee7",
+        "tool_name": "view_cart",
+        "label": "Inspecting cart",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 1.45,
+        "summary": "Cart: 1 item(s), total \u20b9286.00",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 51,
+    "total_orders": 8,
+    "total_confirmations": 23,
+    "total_cart_items": 20,
+    "user_cart": {
+      "id": "de866c9a-2238-46f1-8f90-8b9dc23c9775",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "7371c853-7881-45d0-9ebd-960bd7439822",
+        "dish_id": "D0005",
+        "quantity": 1,
+        "name": "Idli Sambar",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 51,
+    "total_orders": 8,
+    "total_confirmations": 23,
+    "total_cart_items": 20,
+    "user_cart": {
+      "id": "de866c9a-2238-46f1-8f90-8b9dc23c9775",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "7371c853-7881-45d0-9ebd-960bd7439822",
+        "dish_id": "D0005",
+        "quantity": 1,
+        "name": "Idli Sambar",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 3613.14,
+  "status": "PASS",
+  "reason": "User B saw only Idli Sambar; zero leakage of User A's cart",
+  "tool_calls": 1,
+  "llm_latency_ms": 2873.68,
+  "tool_latency_ms": 1.45,
+  "usage": {
+    "input_tokens": 4949,
+    "output_tokens": 149,
+    "total_tokens": 5098
+  }
+}

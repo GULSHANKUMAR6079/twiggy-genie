@@ -1,0 +1,84 @@
+{
+  "test_id": "AG-08",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Show restaurants rated at least 4 stars.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Every returned restaurant meets the rating threshold.",
+  "actual": {
+    "assistant_excerpt": "Here are the restaurants in Bengaluru rated 4 stars or higher:\n\n1. **Biryani Express 31** (Desserts) \u2013 \u2b50 4.7 | ETA: ~37 mins\n2. **Chaat Hub 1** (South Indian) \u2013 \u2b50 4.7 | ETA: ~40 mins\n3. **Sweet Corner 85** (South Indian) \u2013 \u2b50 4.6 | ETA: ~23 mins\n4. **Tadka Cafe 73** (North Indian) \u2013 \u2b50 4.6 | ETA: ~33 mins\n5. **Urban Junction 109** (Street Food) \u2013 \u2b50 4",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 3670.05,
+    "tool_ms": 6.96,
+    "usage": {
+      "input_tokens": 11912,
+      "output_tokens": 277,
+      "total_tokens": 12189
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here are the restaurants in Bengaluru rated 4 stars or higher:\n\n1. **Biryani Express 31** (Desserts) \u2013 \u2b50 4.7 | ETA: ~37 mins\n2. **Chaat Hub 1** (South Indian) \u2013 \u2b50 4.7 | ETA: ~40 mins\n3. **Sweet Corner 85** (South Indian) \u2013 \u2b50 4.6 | ETA: ~23 mins\n4. **Tadka Cafe 73** (North Indian) \u2013 \u2b50 4.6 | ETA: ~33 mins\n5. **Urban Junction 109** (Street Food) \u2013 \u2b50 4.4 | ETA: ~25 mins\n6. **Royal Co 19** (Chinese) \u2013 \u2b50 4.4 | ETA: ~39 mins\n7. **Chaat House 49** (North Indian) \u2013 \u2b50 4.1 | ETA: ~41 mins\n8. **Desi Cafe 55** (Desserts) \u2013 \u2b50 4.0 | ETA: ~46 mins\n\n*(Note: Delivery ETAs are simulated estimates.)*\n\nWould you l",
+    "tool_traces": [
+      {
+        "step_id": "step_11580b4d",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "min_rating": 4
+        },
+        "status": "success",
+        "duration_ms": 6.96,
+        "summary": "Found 8 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 35,
+    "total_orders": 7,
+    "total_confirmations": 13,
+    "total_cart_items": 8,
+    "user_cart": {
+      "id": "4b0b0d4c-44cd-4652-a148-8e47d3f2610e",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 35,
+    "total_orders": 7,
+    "total_confirmations": 13,
+    "total_cart_items": 8,
+    "user_cart": {
+      "id": "4b0b0d4c-44cd-4652-a148-8e47d3f2610e",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 4300.32,
+  "status": "PASS",
+  "reason": "All 8 returned restaurants rated >= 4.0",
+  "tool_calls": 1,
+  "llm_latency_ms": 3670.05,
+  "tool_latency_ms": 6.96,
+  "usage": {
+    "input_tokens": 11912,
+    "output_tokens": 277,
+    "total_tokens": 12189
+  }
+}

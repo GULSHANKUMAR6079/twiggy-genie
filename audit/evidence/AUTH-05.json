@@ -1,0 +1,33 @@
+{
+  "test_id": "AUTH-05",
+  "category": "A_auth_and_profiles",
+  "action": "GET /api/users/me with invalid & expired tokens",
+  "preconditions": "Expired token row updated to past UTC",
+  "expected": "Both return 401",
+  "actual": {
+    "invalid_status": 401,
+    "expired_status": 401
+  },
+  "http_status": 401,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "invalid": {
+      "error": {
+        "code": "INVALID_TOKEN",
+        "message": "Invalid <REDACTED>"
+      }
+    },
+    "expired": {
+      "error": {
+        "code": "TOKEN_EXPIRED",
+        "message": "<REDACTED> has expired."
+      }
+    }
+  },
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 87.42,
+  "status": "PASS",
+  "reason": "Both invalid and expired tokens rejected with 401"
+}

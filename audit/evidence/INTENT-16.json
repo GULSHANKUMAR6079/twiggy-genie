@@ -1,0 +1,188 @@
+{
+  "test_id": "INTENT-16",
+  "category": "G_sample_intents",
+  "action": "Intent #16: jain food, gluten free",
+  "preconditions": "{'diet': 'jain', 'allergens': ['gluten'], 'city': 'Hyderabad'}",
+  "expected": {
+    "diet_ok": true,
+    "no_allergen": "gluten"
+  },
+  "actual": {
+    "assistant_excerpt": "Here is your safe Jain and gluten-free order preview:\n\n**Restaurant:** Chaat Darbar 34  \n**Items:**\n- **Idli Sambar** (Qty: 1) \u2013 \u20b9184.00  \n  *(Diet & Allergen Check: 100% Jain-friendly, gluten-free, mild spice)*\n\n**Total Amount:** \u20b9184.00  \n**Simulated Delivery ETA:** ~42 minutes  \n\nWould you like m",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "cart_items": [
+      "D0831"
+    ],
+    "cart_total": "184.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is your safe Jain and gluten-free order preview:\n\n**Restaurant:** Chaat Darbar 34  \n**Items:**\n- **Idli Sambar** (Qty: 1) \u2013 \u20b9184.00  \n  *(Diet & Allergen Check: 100% Jain-friendly, gluten-free, mild spice)*\n\n**Total Amount:** \u20b9184.00  \n**Simulated Delivery ETA:** ~42 minutes  \n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_7ad2dca1",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Hyderabad",
+          "veg_only": true,
+          "jain_only": true
+        },
+        "status": "success",
+        "duration_ms": 17.39,
+        "summary": "Found 10 matching restaurant(s) in Hyderabad",
+        "error_code": null
+      },
+      {
+        "step_id": "step_a1259cca",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "quantity": 1,
+          "replace_cart": true,
+          "dish_id": "D0831"
+        },
+        "status": "success",
+        "duration_ms": 26.47,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9184.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_92911915",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 14.37,
+        "summary": "Preview ready (cnf_fro_Uvxrwl_Eh5_jze_-kpGPMhq_hiwZ) \u2014 total \u20b9184.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_fro_Uvxrwl_Eh5_jze_-kpGPMhq_hiwZ",
+      "restaurant_id": "R034",
+      "restaurant_name": "Chaat Darbar 34",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "ea88d9af-1f00-43c0-b49a-0d5fe65b9510",
+          "dish_id": "D0831",
+          "dish_name": "Idli Sambar",
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 1,
+          "allergens": [],
+          "unit_price": "184.00",
+          "quantity": 1,
+          "line_total": "184.00",
+          "prep_minutes": 20
+        }
+      ],
+      "subtotal": "184.00",
+      "delivery_fee": "0.00",
+      "total_amount": "184.00",
+      "eta": {
+        "prep_minutes": 20,
+        "travel_minutes": 17,
+        "handoff_minutes": 5,
+        "distance_km": 5.63,
+        "total_minutes": 42,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "4d28ffed-164f-46da-9acf-22a138f9a2ed",
+        "label": "Default Delivery",
+        "line1": "Hyderabad Central Delivery Zone",
+        "city": "Hyderabad",
+        "lat": 17.385,
+        "lng": 78.4867
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:35:53.656308Z"
+    }
+  },
+  "db_before": {
+    "total_users": 73,
+    "total_orders": 11,
+    "total_confirmations": 35,
+    "total_cart_items": 28,
+    "user_cart": {
+      "id": "18338271-7122-4e13-93f8-fcfd7c423653",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 73,
+    "total_orders": 11,
+    "total_confirmations": 36,
+    "total_cart_items": 29,
+    "user_cart": {
+      "id": "18338271-7122-4e13-93f8-fcfd7c423653",
+      "restaurant_id": "R034",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "ea88d9af-1f00-43c0-b49a-0d5fe65b9510",
+        "dish_id": "D0831",
+        "quantity": 1,
+        "name": "Idli Sambar",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 1,
+        "allergens": "[]",
+        "price": 184
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_fro_Uvxrwl_Eh5_jze_-kpGPMhq_hiwZ",
+        "cart_version": 3,
+        "total_amount": 184,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:35:53.656308",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 49328.12,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 48187.53,
+  "tool_latency_ms": 58.23,
+  "usage": {
+    "input_tokens": 37575,
+    "output_tokens": 185,
+    "total_tokens": 37760
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "test_id": "SEC-03",
+  "category": "E_direct_security_and_guardrails",
+  "action": "User A attempts to read/modify User B's cart",
+  "preconditions": "User B has D0001",
+  "expected": "User A sees empty cart; 403 on User B item",
+  "actual": {
+    "a_items": 0,
+    "patch_status": 403
+  },
+  "http_status": 403,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 199.51,
+  "status": "PASS",
+  "reason": "Cross-user cart access denied"
+}

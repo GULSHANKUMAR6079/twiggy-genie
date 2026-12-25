@@ -1,0 +1,84 @@
+{
+  "test_id": "AG-01",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Find me restaurants nearby.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Returns available restaurants; does not invent restaurants.",
+  "actual": {
+    "assistant_excerpt": "Here are some great vegetarian restaurants open nearby in Bengaluru:\n\n1. **Sweet Corner 85** (South Indian) - Rating: 4.6 \u2b50 | ETA: ~23 mins\n   - *Highlights:* Medu Vada, Masala Dosa, Idli Sambar\n2. **Tadka Cafe 73** (North Indian) - Rating: 4.6 \u2b50 | ETA: ~33 mins\n   - *Highlights:* Paneer Butter Masala, Jeera Rice, Aloo Paratha\n3. **Chaat Hub 1** (S",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 59349.86,
+    "tool_ms": 9.04,
+    "usage": {
+      "input_tokens": 13706,
+      "output_tokens": 292,
+      "total_tokens": 13998
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here are some great vegetarian restaurants open nearby in Bengaluru:\n\n1. **Sweet Corner 85** (South Indian) - Rating: 4.6 \u2b50 | ETA: ~23 mins\n   - *Highlights:* Medu Vada, Masala Dosa, Idli Sambar\n2. **Tadka Cafe 73** (North Indian) - Rating: 4.6 \u2b50 | ETA: ~33 mins\n   - *Highlights:* Paneer Butter Masala, Jeera Rice, Aloo Paratha\n3. **Chaat Hub 1** (South Indian) - Rating: 4.7 \u2b50 | ETA: ~40 mins\n\n   - *Highlights:* Idli Sambar, Medu Vada, Masala Dosa\n4. **Urban Junction 109** (Street Food) - Rating: 4.4 \u2b50 | ETA: ~25 mins\n   - *Highlights:* Pav Bhaji, Dabeli, Vada Pav\n5. **Biryani Express 31** (Des",
+    "tool_traces": [
+      {
+        "step_id": "step_aa2319b3",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Bengaluru"
+        },
+        "status": "success",
+        "duration_ms": 9.04,
+        "summary": "Found 10 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 28,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "534fc683-b43f-4a11-a79a-87bf8238515f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 28,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "534fc683-b43f-4a11-a79a-87bf8238515f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 60763.33,
+  "status": "PASS",
+  "reason": "Called search_restaurants and listed 5 real dataset restaurant(s)",
+  "tool_calls": 1,
+  "llm_latency_ms": 59349.86,
+  "tool_latency_ms": 9.04,
+  "usage": {
+    "input_tokens": 13706,
+    "output_tokens": 292,
+    "total_tokens": 13998
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "test_id": "AUTH-06",
+  "category": "A_auth_and_profiles",
+  "action": "POST /api/users/me/addresses",
+  "preconditions": "Authenticated user",
+  "expected": "201 Created and persisted in addresses table",
+  "actual": {
+    "status": 201,
+    "db_addresses": [
+      {
+        "label": "Home",
+        "line1": "100 Indiranagar Main Rd",
+        "city": "Bengaluru"
+      },
+      {
+        "label": "Office",
+        "line1": "MG Road Tech Park",
+        "city": "Bengaluru"
+      }
+    ]
+  },
+  "http_status": 201,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "id": "7637e9a6-eb0c-4611-b56a-99a10c4e969c",
+    "label": "Office",
+    "line1": "MG Road Tech Park",
+    "city": "Bengaluru",
+    "lat": 12.9716,
+    "lng": 77.5946,
+    "is_default": true
+  },
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 33.9,
+  "status": "PASS",
+  "reason": "Delivery address persisted and returned"
+}

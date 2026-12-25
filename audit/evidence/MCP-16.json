@@ -1,0 +1,73 @@
+{
+  "test_id": "MCP-16",
+  "category": "C_mcp_protocol",
+  "action": "MCP track_order & cancel_order (owner vs other user)",
+  "preconditions": "Order 3b020d58-fbfd-4cf0-a955-9087467d2acf in PLACED/ACCEPTED",
+  "expected": "Owner track & cancel succeed; User B denied; DB status CANCELLED",
+  "actual": {
+    "owner_track_ok": true,
+    "other_track_denied": true,
+    "other_cancel_denied": true,
+    "db_status": "CANCELLED"
+  },
+  "http_status": null,
+  "mcp_tool": "track_order/cancel_order",
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": {
+    "total_users": 14,
+    "total_orders": 2,
+    "total_confirmations": 4,
+    "total_cart_items": 3,
+    "user_cart": {
+      "id": "663d6c90-7e63-4fbe-be90-2055afe807e6",
+      "restaurant_id": null,
+      "version": 4
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "3b020d58-fbfd-4cf0-a955-9087467d2acf",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_aNMtdIej0Gmg03w0Mcj6PTlmvcudXJ8H",
+        "status": "CANCELLED",
+        "subtotal": 629,
+        "total_amount": 629,
+        "placed_at": "2026-12-25 10:19:32.600834"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_O9pwoqyk-VbecjmydLURGodmStfff6D4",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25T10:19:02.068136+00:00",
+        "consumed_at": null,
+        "order_id": null
+      },
+      {
+        "id": "cnf_Un0DnPY-J74IzpqyziwdySDtWyIdDj52",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:24:32.118992",
+        "consumed_at": null,
+        "order_id": null
+      },
+      {
+        "id": "cnf_aNMtdIej0Gmg03w0Mcj6PTlmvcudXJ8H",
+        "cart_version": 3,
+        "total_amount": 629,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:24:32.235868",
+        "consumed_at": "2026-12-25 10:19:32.600834",
+        "order_id": "3b020d58-fbfd-4cf0-a955-9087467d2acf"
+      }
+    ]
+  },
+  "duration_ms": 264.62,
+  "status": "PASS",
+  "reason": "track_order & cancel_order enforced ownership and persisted CANCELLED"
+}

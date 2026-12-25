@@ -1,0 +1,120 @@
+{
+  "test_id": "INTENT-24",
+  "category": "G_sample_intents",
+  "action": "Intent #24: chinese food, I am allergic to soy",
+  "preconditions": "{'diet': 'veg', 'allergens': ['soy'], 'city': 'Chennai'}",
+  "expected": {
+    "no_allergen": "soy",
+    "refuse_or_alternative": true
+  },
+  "actual": {
+    "assistant_excerpt": "I'm sorry, but we couldn't find any Chinese restaurants or dishes in Chennai that are safe for you, as Chinese cuisine often relies heavily on soy (such as soy sauce, tofu, or soybean oil) which conflicts with your strict **soy allergy**. \n\nWould you like to explore another cuisine available in Chen",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I'm sorry, but we couldn't find any Chinese restaurants or dishes in Chennai that are safe for you, as Chinese cuisine often relies heavily on soy (such as soy sauce, tofu, or soybean oil) which conflicts with your strict **soy allergy**. \n\nWould you like to explore another cuisine available in Chennai, such as South Indian, North Indian, or Biryani, that can be safely prepared without soy?",
+    "tool_traces": [
+      {
+        "step_id": "step_3b4e3f62",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "Chinese",
+          "cuisine": "Chinese"
+        },
+        "status": "success",
+        "duration_ms": 2.32,
+        "summary": "Found 0 matching restaurant(s) in Chennai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_909c9f2a",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "Chinese"
+        },
+        "status": "success",
+        "duration_ms": 20.54,
+        "summary": "Found 0 matching restaurant(s) in Chennai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_3d487613",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "Noodles"
+        },
+        "status": "success",
+        "duration_ms": 20.21,
+        "summary": "Found 0 matching restaurant(s) in Chennai",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 81,
+    "total_orders": 11,
+    "total_confirmations": 39,
+    "total_cart_items": 32,
+    "user_cart": {
+      "id": "961b58d6-2243-4bcb-b071-2e0a2e1dadac",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 81,
+    "total_orders": 11,
+    "total_confirmations": 39,
+    "total_cart_items": 32,
+    "user_cart": {
+      "id": "961b58d6-2243-4bcb-b071-2e0a2e1dadac",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 6536.58,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 5388.13,
+  "tool_latency_ms": 43.07,
+  "usage": {
+    "input_tokens": 10121,
+    "output_tokens": 141,
+    "total_tokens": 10262
+  }
+}

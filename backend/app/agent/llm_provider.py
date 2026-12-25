@@ -1,0 +1,813 @@
+"""Provider-agnostic LLM tool-calling abstraction supporting Gemini and Groq
+with deadline-aware bounded retries and cross-provider fallback.
+
+Allows swapping LLM providers via environment variables (`LLM_PROVIDER=gemini|groq`)
+and automatically failing over to a configured secondary provider on HTTP 429,
+timeouts, or transient 5xx errors — without duplicating tool execution or cart mutations.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+
+from app.core.config import get_settings
+from app.core.errors import AppError
+from app.core.logging import get_logger, log_event
+
+logger = get_logger("agent.llm")
+
+
+@dataclass
+class ToolCallSpec:
+    id: str
+    name: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class TokenUsage:
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
+
+
+@dataclass
+class LLMResponse:
+    text: str
+    tool_calls: list[ToolCallSpec] = field(default_factory=list)
+    usage: TokenUsage | None = None
+    provider: str = ""
+    model: str = ""
+    latency_ms: float = 0.0
+    raw_assistant_parts: Any = None
+
+
+class LLMProvider(ABC):
+    provider_name: str
+    model_name: str
+
+    @abstractmethod
+    async def generate(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+        deadline: float | None = None,
+    ) -> LLMResponse:
+        raise NotImplementedError
+
+
+def _remaining_timeout(deadline: float | None, default_timeout: float, provider_name: str) -> float:
+    """Return bounded timeout for the next upstream call, respecting request deadline."""
+    if deadline is None:
+        return max(0.5, float(default_timeout))
+    remaining = deadline - time.monotonic()
+    if remaining <= 0.25:
+        raise AppError(
+            code="LLM_PROVIDER_ERROR",
+            message=f"Request deadline exceeded before calling {provider_name} provider.",
+            status_code=504,
+            details={
+                "provider": provider_name,
+                "category": "deadline_exceeded",
+                "retryable": False,
+            },
+        )
+    return max(0.25, min(float(default_timeout), remaining))
+
+
+def _compute_retry_delay(
+    *,
+    attempt: int,
+    base_delay: float,
+    max_delay: float,
+    retry_after: float | None = None,
+    deadline: float | None = None,
+) -> float | None:
+    """Compute bounded retry delay, returning None if sleeping would violate the deadline."""
+    if retry_after is not None and retry_after > 0:
+        delay = min(max_delay, float(retry_after))
+    else:
+        delay = min(max_delay, max(0.0, float(base_delay)) * (2**attempt))
+
+    if deadline is not None:
+        remaining = deadline - time.monotonic()
+        # Require at least 1.0s of budget left after sleeping so the retry can actually run
+        if remaining <= delay + 1.0:
+            return None
+    return delay
+
+
+def _parse_retry_after(header_value: str | None) -> float | None:
+    if not header_value:
+        return None
+    try:
+        val = float(header_value.strip())
+        return val if val >= 0 else None
+    except ValueError:
+        return None
+
+
+def _classify_gemini_exception(exc: Exception) -> tuple[str, int, bool]:
+    """Return (category, http_status, retryable) for a Gemini SDK exception."""
+    if isinstance(exc, (TimeoutError, asyncio.TimeoutError, httpx.TimeoutException)):
+        return "timeout", 504, True
+    msg = str(exc).lower()
+    if any(k in msg for k in ("429", "resource_exhausted", "rate limit", "too many requests", "quota")):
+        return "rate_limit", 503, True
+    if any(k in msg for k in ("deadline", "timed out", "timeout")):
+        return "timeout", 504, True
+    if any(k in msg for k in ("500", "502", "503", "504", "unavailable", "internal error", "overloaded", "connection")):
+        return "upstream_5xx", 503, True
+    if any(k in msg for k in ("400", "401", "403", "invalid_argument", "permission_denied", "api_key")):
+        return "client_error", 503, False
+    return "provider_error", 503, False
+
+
+def _clean_json_schema_for_gemini(schema: dict[str, Any]) -> dict[str, Any]:
+    """Convert standard JSON Schema (from Pydantic/MCP) into Gemini-compatible schema."""
+    if not isinstance(schema, dict):
+        return {}
+    out: dict[str, Any] = {}
+    if "anyOf" in schema:
+        non_null = [s for s in schema["anyOf"] if s.get("type") != "null"]
+        chosen = non_null[0] if non_null else {"type": "string"}
+        merged = {**chosen}
+        if "description" in schema:
+            merged["description"] = schema["description"]
+        return _clean_json_schema_for_gemini(merged)
+
+    t = schema.get("type")
+    if isinstance(t, list):
+        non_null_t = [x for x in t if x != "null"]
+        t = non_null_t[0] if non_null_t else "string"
+    if t:
+        out["type"] = t.upper() if isinstance(t, str) else "STRING"
+    if "description" in schema:
+        out["description"] = schema["description"]
+    if "enum" in schema:
+        out["enum"] = schema["enum"]
+    if "properties" in schema and isinstance(schema["properties"], dict):
+        out["properties"] = {
+            k: _clean_json_schema_for_gemini(v) for k, v in schema["properties"].items()
+        }
+    if "required" in schema and isinstance(schema["required"], list):
+        out["required"] = schema["required"]
+    if "items" in schema and isinstance(schema["items"], dict):
+        out["items"] = _clean_json_schema_for_gemini(schema["items"])
+    return out
+
+
+class GeminiProvider(LLMProvider):
+    """Google Gemini API provider using the official `google-genai` SDK."""
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "gemini-2.5-flash",
+        *,
+        request_timeout_s: float = 25.0,
+        max_retries: int = 2,
+        base_retry_delay_s: float = 0.75,
+        max_retry_delay_s: float = 4.0,
+    ) -> None:
+        self.api_key = api_key.strip()
+        self.provider_name = "gemini"
+        self.model_name = model.strip() or "gemini-2.5-flash"
+        self.request_timeout_s = max(0.5, float(request_timeout_s))
+        self.max_retries = max(0, int(max_retries))
+        self.base_retry_delay_s = max(0.0, float(base_retry_delay_s))
+        self.max_retry_delay_s = max(0.0, float(max_retry_delay_s))
+
+    def _call_sdk(
+        self,
+        *,
+        contents: list[Any],
+        config: Any,
+        timeout_s: float,
+    ) -> Any:
+        from google import genai
+        from google.genai import types
+
+        http_opts = types.HttpOptions(timeout=max(1000, int(timeout_s * 1000)))
+        client = genai.Client(api_key=self.api_key, http_options=http_opts)
+        return client.models.generate_content(
+            model=self.model_name,
+            contents=contents,
+            config=config,
+        )
+
+    async def generate(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+        deadline: float | None = None,
+    ) -> LLMResponse:
+        if not self.api_key:
+            raise AppError(
+                code="LLM_NOT_CONFIGURED",
+                message="GEMINI_API_KEY is not configured in .env. Please add your Gemini API key.",
+                status_code=503,
+                details={"provider": self.provider_name, "category": "not_configured", "retryable": False},
+            )
+
+        from google.genai import types
+
+        fn_decls = [
+            types.FunctionDeclaration(
+                name=t["name"],
+                description=t["description"],
+                parameters=_clean_json_schema_for_gemini(t["parameters"]),
+            )
+            for t in tool_schemas
+        ]
+        tools = [types.Tool(function_declarations=fn_decls)] if fn_decls else None
+
+        contents: list[types.Content] = []
+        for msg in messages:
+            role = msg["role"]
+            if role == "user":
+                contents.append(types.Content(role="user", parts=[types.Part.from_text(text=msg["content"])]))
+            elif role == "assistant":
+                parts: list[types.Part] = []
+                if msg.get("raw_parts"):
+                    parts.extend(msg["raw_parts"])
+                else:
+                    if msg.get("content"):
+                        parts.append(types.Part.from_text(text=msg["content"]))
+                    for tc in msg.get("tool_calls", []):
+                        parts.append(types.Part.from_function_call(name=tc["name"], args=tc.get("arguments", {})))
+                if parts:
+                    contents.append(types.Content(role="model", parts=parts))
+            elif role == "tool":
+                resp_payload: dict[str, Any]
+                raw = msg.get("content", "")
+                try:
+                    parsed = json.loads(raw)
+                    resp_payload = parsed if isinstance(parsed, dict) else {"result": parsed}
+                except Exception:
+                    resp_payload = {"result": raw}
+                contents.append(
+                    types.Content(
+                        role="user",
+                        parts=[
+                            types.Part.from_function_response(
+                                name=msg["name"],
+                                response=resp_payload,
+                            )
+                        ],
+                    )
+                )
+
+        config = types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            tools=tools,
+            temperature=0.2,
+        )
+
+        last_err: Exception | None = None
+        last_category = "provider_error"
+        last_status = 503
+        attempts_made = 0
+
+        for attempt in range(self.max_retries + 1):
+            call_timeout = _remaining_timeout(deadline, self.request_timeout_s, self.provider_name)
+            attempts_made += 1
+            t0 = time.perf_counter()
+            try:
+                resp = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        self._call_sdk,
+                        contents=contents,
+                        config=config,
+                        timeout_s=call_timeout,
+                    ),
+                    timeout=call_timeout,
+                )
+                latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+                text_chunks: list[str] = []
+                tool_calls: list[ToolCallSpec] = []
+                raw_parts: list[Any] = []
+
+                if resp.candidates:
+                    cand = resp.candidates[0]
+                    if cand.content and cand.content.parts:
+                        for idx, part in enumerate(cand.content.parts):
+                            raw_parts.append(part)
+                            if getattr(part, "text", None):
+                                text_chunks.append(part.text)
+                            fc = getattr(part, "function_call", None)
+                            if fc and getattr(fc, "name", None):
+                                args = dict(fc.args) if fc.args else {}
+                                tool_calls.append(
+                                    ToolCallSpec(
+                                        id=f"call_{idx}_{fc.name}",
+                                        name=fc.name,
+                                        arguments=args,
+                                    )
+                                )
+
+                um = getattr(resp, "usage_metadata", None)
+                usage = (
+                    TokenUsage(
+                        input_tokens=getattr(um, "prompt_token_count", None),
+                        output_tokens=getattr(um, "candidates_token_count", None),
+                        total_tokens=getattr(um, "total_token_count", None),
+                    )
+                    if um is not None
+                    else None
+                )
+                return LLMResponse(
+                    text="\n".join(text_chunks).strip(),
+                    tool_calls=tool_calls,
+                    usage=usage,
+                    provider=self.provider_name,
+                    model=self.model_name,
+                    latency_ms=latency_ms,
+                    raw_assistant_parts=raw_parts,
+                )
+            except AppError:
+                raise
+            except Exception as exc:
+                last_err = exc
+                last_category, last_status, retryable = _classify_gemini_exception(exc)
+                if retryable and attempt < self.max_retries:
+                    delay = _compute_retry_delay(
+                        attempt=attempt,
+                        base_delay=self.base_retry_delay_s,
+                        max_delay=self.max_retry_delay_s,
+                        deadline=deadline,
+                    )
+                    if delay is not None:
+                        log_event(
+                            logger,
+                            "gemini_retry",
+                            attempt=attempt + 1,
+                            delay_s=round(delay, 2),
+                            category=last_category,
+                            err=type(exc).__name__,
+                        )
+                        await asyncio.sleep(delay)
+                        continue
+                break
+
+        raise AppError(
+            code="LLM_PROVIDER_ERROR",
+            message=f"Gemini provider failed ({last_category}) after {attempts_made} attempt(s): {type(last_err).__name__ if last_err else 'UnknownError'}",
+            status_code=last_status,
+            details={
+                "provider": self.provider_name,
+                "model": self.model_name,
+                "category": last_category,
+                "attempts": attempts_made,
+                "retryable": last_category in ("rate_limit", "timeout", "upstream_5xx"),
+            },
+        )
+
+
+class GroqProvider(LLMProvider):
+    """Groq OpenAI-compatible chat completions provider with native tool calling."""
+
+    BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "",
+        *,
+        request_timeout_s: float = 25.0,
+        max_retries: int = 2,
+        base_retry_delay_s: float = 0.75,
+        max_retry_delay_s: float = 4.0,
+    ) -> None:
+        self.api_key = api_key.strip()
+        self.provider_name = "groq"
+        self.model_name = model.strip()
+        self.request_timeout_s = max(0.5, float(request_timeout_s))
+        self.max_retries = max(0, int(max_retries))
+        self.base_retry_delay_s = max(0.0, float(base_retry_delay_s))
+        self.max_retry_delay_s = max(0.0, float(max_retry_delay_s))
+
+    async def generate(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+        deadline: float | None = None,
+    ) -> LLMResponse:
+        if not self.api_key:
+            raise AppError(
+                code="LLM_NOT_CONFIGURED",
+                message="GROQ_API_KEY is not configured in .env. Please add your Groq API key.",
+                status_code=503,
+                details={"provider": self.provider_name, "category": "not_configured", "retryable": False},
+            )
+        if not self.model_name:
+            raise AppError(
+                code="LLM_NOT_CONFIGURED",
+                message=(
+                    "GROQ_MODEL is not configured. Set GROQ_MODEL in .env to a verified "
+                    "tool-calling model enabled on your Groq account (for example, 'openai/gpt-oss-120b')."
+                ),
+                status_code=503,
+                details={"provider": self.provider_name, "category": "model_not_configured", "retryable": False},
+            )
+
+        oai_messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+        for msg in messages:
+            role = msg["role"]
+            if role == "user":
+                oai_messages.append({"role": "user", "content": msg["content"]})
+            elif role == "assistant":
+                entry: dict[str, Any] = {"role": "assistant", "content": msg.get("content") or ""}
+                if msg.get("tool_calls"):
+                    entry["tool_calls"] = [
+                        {
+                            "id": tc["id"],
+                            "type": "function",
+                            "function": {
+                                "name": tc["name"],
+                                "arguments": json.dumps(tc.get("arguments", {})),
+                            },
+                        }
+                        for tc in msg["tool_calls"]
+                    ]
+                oai_messages.append(entry)
+            elif role == "tool":
+                oai_messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": msg["tool_call_id"],
+                        "name": msg["name"],
+                        "content": msg["content"],
+                    }
+                )
+
+        oai_tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": t["name"],
+                    "description": t["description"],
+                    "parameters": t["parameters"],
+                },
+            }
+            for t in tool_schemas
+        ]
+
+        payload: dict[str, Any] = {
+            "model": self.model_name,
+            "messages": oai_messages,
+            "temperature": 0.2,
+        }
+        if oai_tools:
+            payload["tools"] = oai_tools
+            payload["tool_choice"] = "auto"
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+
+        last_category = "provider_error"
+        last_status = 503
+        last_detail = "Unknown error"
+        attempts_made = 0
+
+        for attempt in range(self.max_retries + 1):
+            call_timeout = _remaining_timeout(deadline, self.request_timeout_s, self.provider_name)
+            attempts_made += 1
+            t0 = time.perf_counter()
+            try:
+                async with httpx.AsyncClient(timeout=call_timeout) as client:
+                    resp = await asyncio.wait_for(
+                        client.post(self.BASE_URL, headers=headers, json=payload),
+                        timeout=call_timeout,
+                    )
+                latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+                if resp.status_code == 429 or resp.status_code in (500, 502, 503, 504):
+                    last_category = "rate_limit" if resp.status_code == 429 else "upstream_5xx"
+                    last_status = 504 if resp.status_code == 504 else 503
+                    last_detail = f"HTTP {resp.status_code}"
+                    if attempt < self.max_retries:
+                        retry_after = _parse_retry_after(resp.headers.get("retry-after"))
+                        delay = _compute_retry_delay(
+                            attempt=attempt,
+                            base_delay=self.base_retry_delay_s,
+                            max_delay=self.max_retry_delay_s,
+                            retry_after=retry_after,
+                            deadline=deadline,
+                        )
+                        if delay is not None:
+                            log_event(
+                                logger,
+                                "groq_retry",
+                                attempt=attempt + 1,
+                                status=resp.status_code,
+                                delay_s=round(delay, 2),
+                                category=last_category,
+                            )
+                            await asyncio.sleep(delay)
+                            continue
+                    break
+
+                if resp.status_code >= 400:
+                    upstream_code = ""
+                    upstream_msg = ""
+                    try:
+                        err_body = resp.json().get("error") or {}
+                        upstream_code = str(err_body.get("code") or err_body.get("type") or "")
+                        upstream_msg = str(err_body.get("message") or "")[:200]
+                    except Exception:
+                        upstream_msg = resp.text[:200]
+                    detail_suffix = f" ({upstream_code}: {upstream_msg})" if upstream_code else (f": {upstream_msg}" if upstream_msg else "")
+                    raise AppError(
+                        code="LLM_PROVIDER_ERROR",
+                        message=f"Groq API error (HTTP {resp.status_code}) for model '{self.model_name}'{detail_suffix}",
+                        status_code=503,
+                        details={
+                            "provider": self.provider_name,
+                            "model": self.model_name,
+                            "category": "model_not_found" if upstream_code == "model_not_found" else "client_error",
+                            "upstream_status": resp.status_code,
+                            "upstream_error_code": upstream_code or None,
+                            "attempts": attempts_made,
+                            "retryable": False,
+                        },
+                    )
+
+                data = resp.json()
+                msg_obj = data["choices"][0]["message"]
+                text = (msg_obj.get("content") or "").strip()
+                tool_calls: list[ToolCallSpec] = []
+                for tc in msg_obj.get("tool_calls") or []:
+                    fn = tc["function"]
+                    raw_args = fn.get("arguments")
+                    if raw_args is None or raw_args == "":
+                        parsed_args: dict[str, Any] = {}
+                    elif isinstance(raw_args, dict):
+                        parsed_args = dict(raw_args)
+                    else:
+                        try:
+                            decoded = json.loads(str(raw_args))
+                            parsed_args = decoded if isinstance(decoded, dict) else {}
+                        except Exception as parse_exc:
+                            log_event(
+                                logger,
+                                "groq_tool_args_parse_error",
+                                tool_name=fn.get("name"),
+                                err=type(parse_exc).__name__,
+                            )
+                            parsed_args = {}
+                    tool_calls.append(
+                        ToolCallSpec(id=tc["id"], name=fn["name"], arguments=parsed_args)
+                    )
+                u = data.get("usage") or {}
+                usage = TokenUsage(
+                    input_tokens=u.get("prompt_tokens"),
+                    output_tokens=u.get("completion_tokens"),
+                    total_tokens=u.get("total_tokens"),
+                )
+                return LLMResponse(
+                    text=text,
+                    tool_calls=tool_calls,
+                    usage=usage,
+                    provider=self.provider_name,
+                    model=self.model_name,
+                    latency_ms=latency_ms,
+                )
+            except AppError:
+                raise
+            except (TimeoutError, httpx.TimeoutException) as exc:
+                last_category = "timeout"
+                last_status = 504
+                last_detail = type(exc).__name__
+                if attempt < self.max_retries:
+                    delay = _compute_retry_delay(
+                        attempt=attempt,
+                        base_delay=self.base_retry_delay_s,
+                        max_delay=self.max_retry_delay_s,
+                        deadline=deadline,
+                    )
+                    if delay is not None:
+                        log_event(
+                            logger,
+                            "groq_retry",
+                            attempt=attempt + 1,
+                            delay_s=round(delay, 2),
+                            category="timeout",
+                        )
+                        await asyncio.sleep(delay)
+                        continue
+                break
+            except Exception as exc:
+                last_category = "network_error"
+                last_status = 503
+                last_detail = type(exc).__name__
+                if attempt < self.max_retries:
+                    delay = _compute_retry_delay(
+                        attempt=attempt,
+                        base_delay=self.base_retry_delay_s,
+                        max_delay=self.max_retry_delay_s,
+                        deadline=deadline,
+                    )
+                    if delay is not None:
+                        await asyncio.sleep(delay)
+                        continue
+                break
+
+        raise AppError(
+            code="LLM_PROVIDER_ERROR",
+            message=f"Groq provider failed ({last_category}) after {attempts_made} attempt(s): {last_detail}",
+            status_code=last_status,
+            details={
+                "provider": self.provider_name,
+                "model": self.model_name,
+                "category": last_category,
+                "attempts": attempts_made,
+                "retryable": last_category in ("rate_limit", "timeout", "upstream_5xx", "network_error"),
+            },
+        )
+
+
+class FallbackLLMProvider(LLMProvider):
+    """Resilient composite provider that fails over cleanly from primary to secondary
+    provider on rate limits (429), timeouts, or transient 5xx errors while enforcing
+    a single shared request deadline and never duplicating tool executions."""
+
+    def __init__(
+        self,
+        providers: list[LLMProvider],
+        *,
+        turn_deadline_seconds: float = 75.0,
+    ) -> None:
+        if not providers:
+            raise ValueError("FallbackLLMProvider requires at least one provider.")
+        self.providers = list(providers)
+        self.provider_name = providers[0].provider_name
+        self.model_name = providers[0].model_name
+        self.turn_deadline_seconds = max(1.0, float(turn_deadline_seconds))
+
+    async def generate(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+        deadline: float | None = None,
+    ) -> LLMResponse:
+        effective_deadline = deadline if deadline is not None else (time.monotonic() + self.turn_deadline_seconds)
+        failures: list[dict[str, Any]] = []
+
+        for idx, prov in enumerate(self.providers):
+            remaining = effective_deadline - time.monotonic()
+            if remaining <= 0.25:
+                failures.append(
+                    {
+                        "provider": prov.provider_name,
+                        "model": prov.model_name,
+                        "category": "deadline_exceeded",
+                        "status_code": 504,
+                    }
+                )
+                break
+            try:
+                return await prov.generate(
+                    system_prompt=system_prompt,
+                    messages=messages,
+                    tool_schemas=tool_schemas,
+                    deadline=effective_deadline,
+                )
+            except AppError as exc:
+                category = exc.details.get("category", "provider_error")
+                failures.append(
+                    {
+                        "provider": prov.provider_name,
+                        "model": prov.model_name,
+                        "category": category,
+                        "status_code": exc.status_code,
+                    }
+                )
+                has_next = idx + 1 < len(self.providers)
+                if has_next and (effective_deadline - time.monotonic()) >= 1.0:
+                    next_prov = self.providers[idx + 1]
+                    log_event(
+                        logger,
+                        "llm_provider_fallback",
+                        from_provider=prov.provider_name,
+                        to_provider=next_prov.provider_name,
+                        reason_category=category,
+                    )
+                    continue
+                break
+
+        all_timeouts = bool(failures) and all(f["category"] in ("timeout", "deadline_exceeded") for f in failures)
+        status_code = 504 if all_timeouts else 503
+        summary = ", ".join(f"{f['provider']}:{f['category']}" for f in failures)
+        raise AppError(
+            code="LLM_PROVIDER_ERROR",
+            message=f"All configured LLM providers failed ({summary}). No order was placed.",
+            status_code=status_code,
+            details={
+                "category": "timeout" if all_timeouts else failures[-1]["category"] if failures else "provider_error",
+                "provider_failures": failures,
+            },
+        )
+
+
+def validate_runtime_llm_config(settings: Any | None = None) -> None:
+    """Fail fast at startup if Groq is enabled (as primary or fallback) without GROQ_MODEL.
+
+    Prevents production deployments from starting up silently believing fallback is
+    available when Groq would fail at request time with LLM_NOT_CONFIGURED.
+    """
+    cfg = settings if settings is not None else get_settings()
+    choice = (cfg.llm_provider or "gemini").strip().lower()
+    groq_key_set = bool((cfg.groq_api_key or "").strip())
+    groq_model_set = bool((cfg.groq_model or "").strip())
+
+    if choice == "groq" and groq_key_set and not groq_model_set:
+        raise RuntimeError(
+            "Invalid LLM configuration: LLM_PROVIDER='groq' with GROQ_API_KEY set, "
+            "but GROQ_MODEL is empty. Set GROQ_MODEL (e.g., 'openai/gpt-oss-120b')."
+        )
+    if choice != "groq" and cfg.llm_fallback_enabled and groq_key_set and not groq_model_set:
+        raise RuntimeError(
+            "Invalid LLM fallback configuration: GROQ_API_KEY is set and LLM_FALLBACK_ENABLED=true, "
+            "but GROQ_MODEL is empty. Set GROQ_MODEL (e.g., 'openai/gpt-oss-120b') or set "
+            "LLM_FALLBACK_ENABLED=false."
+        )
+
+
+def get_llm_provider() -> LLMProvider:
+    settings = get_settings()
+    choice = (settings.llm_provider or "gemini").strip().lower()
+
+    common_kwargs = {
+        "request_timeout_s": settings.llm_request_timeout_seconds,
+        "max_retries": settings.llm_max_retries,
+        "base_retry_delay_s": settings.llm_retry_base_delay_seconds,
+        "max_retry_delay_s": settings.llm_retry_max_delay_seconds,
+    }
+
+    gemini = (
+        GeminiProvider(
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model or "gemini-2.5-flash",
+            **common_kwargs,
+        )
+        if settings.gemini_api_key.strip()
+        else None
+    )
+    groq = (
+        GroqProvider(
+            api_key=settings.groq_api_key,
+            model=settings.groq_model.strip(),
+            **common_kwargs,
+        )
+        if settings.groq_api_key.strip()
+        else None
+    )
+
+    ordered: list[LLMProvider] = []
+    if choice == "groq":
+        if groq:
+            ordered.append(groq)
+        if settings.llm_fallback_enabled and gemini:
+            ordered.append(gemini)
+    else:
+        if gemini:
+            ordered.append(gemini)
+        if settings.llm_fallback_enabled and groq:
+            if not groq.model_name:
+                log_event(
+                    logger,
+                    "groq_fallback_model_not_configured",
+                    hint="Set GROQ_MODEL in .env to a verified tool-calling model (e.g., openai/gpt-oss-120b).",
+                )
+            ordered.append(groq)
+
+    if len(ordered) > 1:
+        return FallbackLLMProvider(
+            ordered,
+            turn_deadline_seconds=settings.llm_turn_deadline_seconds,
+        )
+    if len(ordered) == 1:
+        return ordered[0]
+
+    # Neither key is configured -> return unconfigured primary so explicit LLM_NOT_CONFIGURED is raised
+    if choice == "groq":
+        return GroqProvider(api_key="", model=settings.groq_model.strip(), **common_kwargs)
+    return GeminiProvider(api_key="", model=settings.gemini_model or "gemini-2.5-flash", **common_kwargs)

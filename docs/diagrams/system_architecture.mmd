@@ -1,0 +1,20 @@
+flowchart TD
+    User["User (Web Browser)"] -->|Natural language / UI actions| Frontend["Genie React + TypeScript Frontend (Vite + Tailwind)"]
+    Frontend -->|REST JSON + SSE /api/chat & /api/*| FastAPI["FastAPI Backend (app/main.py)"]
+
+    ExtClient["External MCP Clients (Claude Desktop / Cursor / MCP Inspector)"] -->|Streamable HTTP POST /mcp + Bearer Token| MCPAuth["MCPBearerAuthMiddleware (app/mcp/server.py)"]
+
+    FastAPI --> Agent["Genie Agent Orchestrator (app/agent/orchestrator.py)"]
+    Agent -->|Function Calling| LLM["LLM Provider Abstraction (Gemini / Groq)"]
+    Agent -->|Same 8 MCP Tools| MCPTools["MCP Tool Execution Layer (app/mcp/tools.py)"]
+
+    MCPAuth -->|Verified User ContextVar| MCPServer["Official MCP Python SDK FastMCP (8 Tools)"]
+    MCPServer --> MCPTools
+
+    FastAPI -->|REST Commerce Endpoints| Commerce["Shared Commerce Service (app/services/commerce_service.py)"]
+    MCPTools --> Commerce
+
+    Commerce --> Policy["Centralized Policy Engine (app/services/policy_engine.py)"]
+    Commerce --> ETA["Simulated Haversine ETA (app/services/eta.py)"]
+    Commerce --> Lifecycle["Order Lifecycle Simulator (app/services/lifecycle.py)"]
+    Commerce -->|SQLAlchemy 2 Transactions| DB[("PostgreSQL (Neon / Docker) / SQLite Local Dev")]

@@ -1,0 +1,137 @@
+{
+  "test_id": "MCP-15",
+  "category": "C_mcp_protocol",
+  "action": "MCP place_order 2-request concurrent race + replay",
+  "preconditions": "Valid preview cid3",
+  "expected": "Exactly 1 order created, replay fails, cart cleared",
+  "actual": {
+    "race_successes": 1,
+    "db_orders": 1,
+    "replay_is_error": true,
+    "cart_items_after": 0
+  },
+  "http_status": null,
+  "mcp_tool": "place_order",
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 4,
+    "total_cart_items": 5,
+    "user_cart": {
+      "id": "663d6c90-7e63-4fbe-be90-2055afe807e6",
+      "restaurant_id": "R001",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "e3532022-1c4d-452c-888b-eee1e54187bd",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      },
+      {
+        "id": "2463ad5a-a53f-4107-85e6-062f96a80b75",
+        "dish_id": "D0005",
+        "quantity": 1,
+        "name": "Idli Sambar",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_O9pwoqyk-VbecjmydLURGodmStfff6D4",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25T10:19:02.068136+00:00",
+        "consumed_at": null,
+        "order_id": null
+      },
+      {
+        "id": "cnf_Un0DnPY-J74IzpqyziwdySDtWyIdDj52",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:24:32.118992",
+        "consumed_at": null,
+        "order_id": null
+      },
+      {
+        "id": "cnf_aNMtdIej0Gmg03w0Mcj6PTlmvcudXJ8H",
+        "cart_version": 3,
+        "total_amount": 629,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:24:32.235868",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "db_after": {
+    "total_users": 14,
+    "total_orders": 2,
+    "total_confirmations": 4,
+    "total_cart_items": 3,
+    "user_cart": {
+      "id": "663d6c90-7e63-4fbe-be90-2055afe807e6",
+      "restaurant_id": null,
+      "version": 4
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "3b020d58-fbfd-4cf0-a955-9087467d2acf",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_aNMtdIej0Gmg03w0Mcj6PTlmvcudXJ8H",
+        "status": "PLACED",
+        "subtotal": 629,
+        "total_amount": 629,
+        "placed_at": "2026-12-25 10:19:32.600834"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_O9pwoqyk-VbecjmydLURGodmStfff6D4",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25T10:19:02.068136+00:00",
+        "consumed_at": null,
+        "order_id": null
+      },
+      {
+        "id": "cnf_Un0DnPY-J74IzpqyziwdySDtWyIdDj52",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:24:32.118992",
+        "consumed_at": null,
+        "order_id": null
+      },
+      {
+        "id": "cnf_aNMtdIej0Gmg03w0Mcj6PTlmvcudXJ8H",
+        "cart_version": 3,
+        "total_amount": 629,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:24:32.235868",
+        "consumed_at": "2026-12-25 10:19:32.600834",
+        "order_id": "3b020d58-fbfd-4cf0-a955-9087467d2acf"
+      }
+    ]
+  },
+  "duration_ms": 456.68,
+  "status": "PASS",
+  "reason": "Exactly 1 order placed under concurrent MCP race; replay rejected"
+}

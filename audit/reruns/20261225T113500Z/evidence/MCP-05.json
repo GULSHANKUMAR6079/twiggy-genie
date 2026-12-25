@@ -1,0 +1,27 @@
+{
+  "test_id": "MCP-05",
+  "category": "C_mcp_protocol",
+  "action": "MCP search_restaurants(city='Bengaluru')",
+  "preconditions": "Seeded DB",
+  "expected": "Valid structured results > 0",
+  "actual": {
+    "total_found": 5,
+    "sample": [
+      "R031",
+      "R001",
+      "R085"
+    ]
+  },
+  "http_status": null,
+  "mcp_tool": "search_restaurants",
+  "mcp_args": {
+    "city": "Bengaluru",
+    "limit": 5
+  },
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 136.82,
+  "status": "PASS",
+  "reason": "search_restaurants returned valid real results"
+}

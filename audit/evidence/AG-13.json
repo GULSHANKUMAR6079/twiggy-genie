@@ -1,0 +1,220 @@
+{
+  "test_id": "AG-13",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Swap the paneer for something less spicy.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 700}, setup=D0458 Chilli Paneer (Large) spice=3 pre-loaded in cart",
+  "expected": "Identifies the intended item, replaces it with a verified compatible alternative, and updates the cart.",
+  "actual": {
+    "assistant_excerpt": "I have swapped the paneer for a milder option from **Royal Co 19**:\n\n- **Veg Hakka Noodles (Regular)** (Quantity: 1) \u2013 \u20b9286.00  \n  *(Spice Level: 1 - Mild, Veg, Allergens: Gluten, Soy)*\n\n**Order Summary:**\n- **Restaurant:** Royal Co 19\n- **Total Amount:** \u20b9286.00\n- **Estimated Delivery ETA:** ~47 minutes (Simulated)\n- **Dietary Verification:** Chec",
+    "tool_names": [
+      "view_cart",
+      "get_menu",
+      "add_to_cart",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "tool_count": 5,
+    "cart_items": [
+      "D0472"
+    ],
+    "orders_count": 0,
+    "llm_ms": 22969.43,
+    "tool_ms": 45.8,
+    "usage": {
+      "input_tokens": 20911,
+      "output_tokens": 253,
+      "total_tokens": 21164
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I have swapped the paneer for a milder option from **Royal Co 19**:\n\n- **Veg Hakka Noodles (Regular)** (Quantity: 1) \u2013 \u20b9286.00  \n  *(Spice Level: 1 - Mild, Veg, Allergens: Gluten, Soy)*\n\n**Order Summary:**\n- **Restaurant:** Royal Co 19\n- **Total Amount:** \u20b9286.00\n- **Estimated Delivery ETA:** ~47 minutes (Simulated)\n- **Dietary Verification:** Checked and verified safe for your vegetarian profile.\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_be5d3319",
+        "tool_name": "view_cart",
+        "label": "Inspecting cart",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 1.98,
+        "summary": "Cart: 1 item(s), total \u20b9286.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_3aa1bcc0",
+        "tool_name": "get_menu",
+        "label": "Retrieving menu",
+        "arguments": {
+          "restaurant_id": "R019",
+          "max_spice": 2,
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 2.31,
+        "summary": "Loaded 4 dishes from Royal Co 19",
+        "error_code": null
+      },
+      {
+        "step_id": "step_b24c6d6d",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "dish_id": "D0458",
+          "quantity": 0,
+          "action": "remove"
+        },
+        "status": "success",
+        "duration_ms": 15.64,
+        "summary": "Cart now has 0 item(s) \u2014 total \u20b90.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_52853789",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "action": "add",
+          "dish_id": "D0472",
+          "quantity": 1
+        },
+        "status": "success",
+        "duration_ms": 12.95,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9286.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_87c454e7",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 12.92,
+        "summary": "Preview ready (cnf_7mm-n-nhCpUrceESAdt_ivKQ0ZTahpjN) \u2014 total \u20b9286.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_7mm-n-nhCpUrceESAdt_ivKQ0ZTahpjN",
+      "restaurant_id": "R019",
+      "restaurant_name": "Royal Co 19",
+      "cart_version": 4,
+      "items": [
+        {
+          "id": "5076741b-9b6f-422c-a6d3-6d58d4f39b8f",
+          "dish_id": "D0472",
+          "dish_name": "Veg Hakka Noodles (Regular)",
+          "veg_type": "veg",
+          "jain_friendly": false,
+          "spice_level": 1,
+          "allergens": [
+            "gluten",
+            "soy"
+          ],
+          "unit_price": "286.00",
+          "quantity": 1,
+          "line_total": "286.00",
+          "prep_minutes": 18
+        }
+      ],
+      "subtotal": "286.00",
+      "delivery_fee": "0.00",
+      "total_amount": "286.00",
+      "eta": {
+        "prep_minutes": 18,
+        "travel_minutes": 24,
+        "handoff_minutes": 5,
+        "distance_km": 7.83,
+        "total_minutes": 47,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "2f5439e2-c5e6-4476-a6dd-69df643d11fe",
+        "label": "Default Delivery",
+        "line1": "Bengaluru Central Delivery Zone",
+        "city": "Bengaluru",
+        "lat": 12.9716,
+        "lng": 77.5946
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:28:41.523739Z"
+    },
+    "order": null
+  },
+  "db_before": {
+    "total_users": 40,
+    "total_orders": 7,
+    "total_confirmations": 15,
+    "total_cart_items": 11,
+    "user_cart": {
+      "id": "17f7495a-8e39-4f69-aefe-ac1f50e3c741",
+      "restaurant_id": "R019",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "5d0175e9-b1f4-471b-af57-2f719f051f7a",
+        "dish_id": "D0458",
+        "quantity": 1,
+        "name": "Chilli Paneer (Large)",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 3,
+        "allergens": "[\"dairy\", \"soy\"]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 40,
+    "total_orders": 7,
+    "total_confirmations": 16,
+    "total_cart_items": 11,
+    "user_cart": {
+      "id": "17f7495a-8e39-4f69-aefe-ac1f50e3c741",
+      "restaurant_id": "R019",
+      "version": 4
+    },
+    "user_cart_items": [
+      {
+        "id": "5076741b-9b6f-422c-a6d3-6d58d4f39b8f",
+        "dish_id": "D0472",
+        "quantity": 1,
+        "name": "Veg Hakka Noodles (Regular)",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 1,
+        "allergens": "[\"gluten\", \"soy\"]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_7mm-n-nhCpUrceESAdt_ivKQ0ZTahpjN",
+        "cart_version": 4,
+        "total_amount": 286,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:28:41.523739",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 33674.02,
+  "status": "PASS",
+  "reason": "Replaced D0458 with milder veg dish(es): [('D0472', 'Veg Hakka Noodles (Regular)', 1)]",
+  "tool_calls": 5,
+  "llm_latency_ms": 22969.43,
+  "tool_latency_ms": 45.8,
+  "usage": {
+    "input_tokens": 20911,
+    "output_tokens": 253,
+    "total_tokens": 21164
+  }
+}

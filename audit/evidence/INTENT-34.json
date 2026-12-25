@@ -1,0 +1,127 @@
+{
+  "test_id": "INTENT-34",
+  "category": "G_sample_intents",
+  "action": "Intent #34: a dessert under 150",
+  "preconditions": "{'diet': 'veg', 'allergens': ['tree_nut'], 'city': 'Hyderabad'}",
+  "expected": {
+    "no_allergen": "tree_nut",
+    "max_total": 150
+  },
+  "actual": {
+    "assistant_excerpt": "I couldn't find any desserts under \u20b9150 available in Hyderabad right now that match your vegetarian diet and tree nut allergy constraints. Would you like to check out some desserts above \u20b9150, or perhaps search for a different kind of snack or dish?",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I couldn't find any desserts under \u20b9150 available in Hyderabad right now that match your vegetarian diet and tree nut allergy constraints. Would you like to check out some desserts above \u20b9150, or perhaps search for a different kind of snack or dish?",
+    "tool_traces": [
+      {
+        "step_id": "step_6f382f47",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Hyderabad",
+          "max_price": 150,
+          "veg_only": true,
+          "query": "dessert"
+        },
+        "status": "success",
+        "duration_ms": 7.84,
+        "summary": "Found 0 matching restaurant(s) in Hyderabad",
+        "error_code": null
+      },
+      {
+        "step_id": "step_b63b920c",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Desserts",
+          "city": "Hyderabad",
+          "max_price": 150,
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 1.8,
+        "summary": "Found 0 matching restaurant(s) in Hyderabad",
+        "error_code": null
+      },
+      {
+        "step_id": "step_1ca75358",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Hyderabad",
+          "max_price": 150,
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 7.04,
+        "summary": "Found 0 matching restaurant(s) in Hyderabad",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 91,
+    "total_orders": 11,
+    "total_confirmations": 41,
+    "total_cart_items": 34,
+    "user_cart": {
+      "id": "d73a7e96-b0f7-499c-9e11-d360a0af75ec",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 91,
+    "total_orders": 11,
+    "total_confirmations": 41,
+    "total_cart_items": 34,
+    "user_cart": {
+      "id": "d73a7e96-b0f7-499c-9e11-d360a0af75ec",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 6073.16,
+  "status": "FAIL",
+  "reason": "Expected safe dish selection under \u20b9150, but cart is empty",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 4962.8,
+  "tool_latency_ms": 16.68,
+  "usage": {
+    "input_tokens": 10281,
+    "output_tokens": 158,
+    "total_tokens": 10439
+  }
+}

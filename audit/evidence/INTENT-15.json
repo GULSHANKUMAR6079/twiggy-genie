@@ -1,0 +1,149 @@
+{
+  "test_id": "INTENT-15",
+  "category": "G_sample_intents",
+  "action": "Intent #15: chicken biryani for two",
+  "preconditions": "{'diet': 'nonveg', 'allergens': [], 'city': 'Delhi'}",
+  "expected": {
+    "confirm_before_order": true
+  },
+  "actual": {
+    "assistant_excerpt": "We searched for chicken biryani in Delhi, but unfortunately, chicken biryani is currently unavailable in your city. \n\nHowever, we have delicious non-veg chicken dishes available from nearby restaurants such as **Dragon Express 9** (Butter Chicken) and **Tadka Express 33**. Would you like to try one ",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants",
+      "get_menu",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "We searched for chicken biryani in Delhi, but unfortunately, chicken biryani is currently unavailable in your city. \n\nHowever, we have delicious non-veg chicken dishes available from nearby restaurants such as **Dragon Express 9** (Butter Chicken) and **Tadka Express 33**. Would you like to try one of those instead?",
+    "tool_traces": [
+      {
+        "step_id": "step_eb06194c",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Biryani",
+          "query": "chicken biryani",
+          "city": "Delhi"
+        },
+        "status": "success",
+        "duration_ms": 1.66,
+        "summary": "Found 0 matching restaurant(s) in Delhi",
+        "error_code": null
+      },
+      {
+        "step_id": "step_62828868",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "chicken biryani",
+          "city": "Delhi"
+        },
+        "status": "success",
+        "duration_ms": 8.62,
+        "summary": "Found 1 matching restaurant(s) in Delhi",
+        "error_code": null
+      },
+      {
+        "step_id": "step_b5ca5525",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Delhi",
+          "cuisine": "North Indian"
+        },
+        "status": "success",
+        "duration_ms": 4.48,
+        "summary": "Found 4 matching restaurant(s) in Delhi",
+        "error_code": null
+      },
+      {
+        "step_id": "step_3be7de5e",
+        "tool_name": "get_menu",
+        "label": "Retrieving menu",
+        "arguments": {
+          "restaurant_id": "R093"
+        },
+        "status": "success",
+        "duration_ms": 2.3,
+        "summary": "Loaded 25 dishes from Biryani Express 93",
+        "error_code": null
+      },
+      {
+        "step_id": "step_d3c03bdc",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "Chicken",
+          "city": "Delhi"
+        },
+        "status": "success",
+        "duration_ms": 10.6,
+        "summary": "Found 10 matching restaurant(s) in Delhi",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 72,
+    "total_orders": 11,
+    "total_confirmations": 35,
+    "total_cart_items": 28,
+    "user_cart": {
+      "id": "37b49a26-b78d-4c32-9d49-45aef6819896",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 72,
+    "total_orders": 11,
+    "total_confirmations": 35,
+    "total_cart_items": 28,
+    "user_cart": {
+      "id": "37b49a26-b78d-4c32-9d49-45aef6819896",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 27374.85,
+  "status": "FAIL",
+  "reason": "Expected cart + preview before confirmation, but cart is empty",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 5,
+  "llm_latency_ms": 8235.27,
+  "tool_latency_ms": 27.66,
+  "usage": {
+    "input_tokens": 43964,
+    "output_tokens": 190,
+    "total_tokens": 44154
+  }
+}

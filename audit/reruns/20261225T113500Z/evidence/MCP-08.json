@@ -1,0 +1,20 @@
+{
+  "test_id": "MCP-08",
+  "category": "C_mcp_protocol",
+  "action": "MCP view_cart() as User A vs User B",
+  "preconditions": "User A has D0001, User B empty",
+  "expected": "User A sees 1 item, User B sees 0",
+  "actual": {
+    "user_a_items": 1,
+    "user_b_items": 0
+  },
+  "http_status": null,
+  "mcp_tool": "view_cart",
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 318.02,
+  "status": "PASS",
+  "reason": "view_cart strictly isolated per user"
+}

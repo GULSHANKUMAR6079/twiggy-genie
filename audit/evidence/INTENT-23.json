@@ -1,0 +1,190 @@
+{
+  "test_id": "INTENT-23",
+  "category": "G_sample_intents",
+  "action": "Intent #23: jain food, gluten free",
+  "preconditions": "{'diet': 'jain', 'allergens': ['gluten'], 'city': 'Pune'}",
+  "expected": {
+    "diet_ok": true,
+    "no_allergen": "gluten"
+  },
+  "actual": {
+    "assistant_excerpt": "Here is a delicious, gluten-free, and Jain-friendly option for you from **Masala Kitchen 17**:\n\n* **Paneer Butter Masala (Combo)** x1 \u2014 **\u20b9286.00**\n  * *Diet / Allergens:* 100% Jain-friendly, gluten-free (contains dairy).\n  * *Spice Level:* Mild / Moderate (Level 2).\n\n**Order Summary:**\n* **Subtotal",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "cart_items": [
+      "D0417"
+    ],
+    "cart_total": "286.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is a delicious, gluten-free, and Jain-friendly option for you from **Masala Kitchen 17**:\n\n* **Paneer Butter Masala (Combo)** x1 \u2014 **\u20b9286.00**\n  * *Diet / Allergens:* 100% Jain-friendly, gluten-free (contains dairy).\n  * *Spice Level:* Mild / Moderate (Level 2).\n\n**Order Summary:**\n* **Subtotal:** \u20b9286.00\n* **Delivery Fee:** Free\n* **Total Amount:** \u20b9286.00\n* **Simulated ETA:** ~36 minutes\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_e9df8881",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "jain_only": true,
+          "city": "Pune",
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 16.47,
+        "summary": "Found 10 matching restaurant(s) in Pune",
+        "error_code": null
+      },
+      {
+        "step_id": "step_505d3c20",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "quantity": 1,
+          "dish_id": "D0417",
+          "replace_cart": true
+        },
+        "status": "success",
+        "duration_ms": 27.99,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9286.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_cdc7656a",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 14.71,
+        "summary": "Preview ready (cnf_E0s9vGkCH4UQ61JYCnfNKG2qX0w8n1Y0) \u2014 total \u20b9286.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_E0s9vGkCH4UQ61JYCnfNKG2qX0w8n1Y0",
+      "restaurant_id": "R017",
+      "restaurant_name": "Masala Kitchen 17",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "d54c6048-2e17-4ac2-a359-5ab673b5fb63",
+          "dish_id": "D0417",
+          "dish_name": "Paneer Butter Masala (Combo)",
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 2,
+          "allergens": [
+            "dairy"
+          ],
+          "unit_price": "286.00",
+          "quantity": 1,
+          "line_total": "286.00",
+          "prep_minutes": 18
+        }
+      ],
+      "subtotal": "286.00",
+      "delivery_fee": "0.00",
+      "total_amount": "286.00",
+      "eta": {
+        "prep_minutes": 18,
+        "travel_minutes": 13,
+        "handoff_minutes": 5,
+        "distance_km": 4.22,
+        "total_minutes": 36,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "389d3247-3401-4371-a068-c1e362b16130",
+        "label": "Default Delivery",
+        "line1": "Pune Central Delivery Zone",
+        "city": "Pune",
+        "lat": 18.5204,
+        "lng": 73.8567
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:38:59.194463Z"
+    }
+  },
+  "db_before": {
+    "total_users": 80,
+    "total_orders": 11,
+    "total_confirmations": 38,
+    "total_cart_items": 31,
+    "user_cart": {
+      "id": "eaf22c8e-3da7-464a-a87f-4b689f2dc062",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 80,
+    "total_orders": 11,
+    "total_confirmations": 39,
+    "total_cart_items": 32,
+    "user_cart": {
+      "id": "eaf22c8e-3da7-464a-a87f-4b689f2dc062",
+      "restaurant_id": "R017",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "d54c6048-2e17-4ac2-a359-5ab673b5fb63",
+        "dish_id": "D0417",
+        "quantity": 1,
+        "name": "Paneer Butter Masala (Combo)",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[\"dairy\"]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_E0s9vGkCH4UQ61JYCnfNKG2qX0w8n1Y0",
+        "cart_version": 3,
+        "total_amount": 286,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:38:59.194463",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 7375.57,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 6224.55,
+  "tool_latency_ms": 59.17,
+  "usage": {
+    "input_tokens": 37818,
+    "output_tokens": 220,
+    "total_tokens": 38038
+  }
+}

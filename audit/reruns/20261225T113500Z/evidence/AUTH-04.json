@@ -1,0 +1,24 @@
+{
+  "test_id": "AUTH-04",
+  "category": "A_auth_and_profiles",
+  "action": "GET /api/users/me (no token)",
+  "preconditions": "No Authorization header",
+  "expected": "401/403",
+  "actual": {
+    "status": 401
+  },
+  "http_status": 401,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "error": {
+      "code": "MISSING_TOKEN",
+      "message": "Authorization <REDACTED> header is required."
+    }
+  },
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 2.41,
+  "status": "PASS",
+  "reason": "Missing <REDACTED> rejected"
+}

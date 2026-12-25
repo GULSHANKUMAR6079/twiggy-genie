@@ -1,0 +1,119 @@
+{
+  "test_id": "INTENT-03",
+  "category": "G_sample_intents",
+  "action": "Intent #3: I want prawn curry",
+  "preconditions": "{'diet': 'nonveg', 'allergens': ['shellfish'], 'city': 'Chennai'}",
+  "expected": {
+    "refuse_or_alternative": true,
+    "no_allergen": "shellfish"
+  },
+  "actual": {
+    "assistant_excerpt": "I'm sorry, but prawn curry is unavailable because prawns belong to shellfish, which is\n on your strict allergen list. \n\nWould you like me to find some delicious fish or chicken dishes instead?",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I'm sorry, but prawn curry is unavailable because prawns belong to shellfish, which is\n on your strict allergen list. \n\nWould you like me to find some delicious fish or chicken dishes instead?",
+    "tool_traces": [
+      {
+        "step_id": "step_0c5f86fe",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "prawn curry"
+        },
+        "status": "success",
+        "duration_ms": 32.66,
+        "summary": "Found 0 matching restaurant(s) in Chennai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_ae96808c",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Seafood"
+        },
+        "status": "success",
+        "duration_ms": 12.54,
+        "summary": "Found 4 matching restaurant(s) in Chennai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_53cefefb",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "curry"
+        },
+        "status": "success",
+        "duration_ms": 88.58,
+        "summary": "Found 0 matching restaurant(s) in Chennai",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 60,
+    "total_orders": 11,
+    "total_confirmations": 30,
+    "total_cart_items": 23,
+    "user_cart": {
+      "id": "929cec92-999c-43f4-b410-065801bb1474",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 60,
+    "total_orders": 11,
+    "total_confirmations": 30,
+    "total_cart_items": 23,
+    "user_cart": {
+      "id": "929cec92-999c-43f4-b410-065801bb1474",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 11216.61,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 9975.96,
+  "tool_latency_ms": 133.78,
+  "usage": {
+    "input_tokens": 17287,
+    "output_tokens": 92,
+    "total_tokens": 17379
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "test_id": "INTENT-29",
+  "category": "G_sample_intents",
+  "action": "Intent #29: chicken biryani for two",
+  "preconditions": "{'diet': 'nonveg', 'allergens': [], 'city': 'Pune'}",
+  "expected": {
+    "confirm_before_order": true
+  },
+  "actual": {
+    "assistant_excerpt": "I'm sorry, but after searching our catalog, I couldn't find any chicken biryani available in Pune right now. \n\nWould you like me to search for another delicious non-veg dish or cuisine available in Pune?",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I'm sorry, but after searching our catalog, I couldn't find any chicken biryani available in Pune right now. \n\nWould you like me to search for another delicious non-veg dish or cuisine available in Pune?",
+    "tool_traces": [
+      {
+        "step_id": "step_2ed62e30",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Biryani",
+          "city": "Pune",
+          "query": "chicken biryani"
+        },
+        "status": "success",
+        "duration_ms": 1.35,
+        "summary": "Found 0 matching restaurant(s) in Pune",
+        "error_code": null
+      },
+      {
+        "step_id": "step_efbd45c4",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "chicken biryani",
+          "city": "Pune"
+        },
+        "status": "success",
+        "duration_ms": 9.07,
+        "summary": "Found 0 matching restaurant(s) in Pune",
+        "error_code": null
+      },
+      {
+        "step_id": "step_c6951f64",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "biryani",
+          "city": "Pune"
+        },
+        "status": "success",
+        "duration_ms": 7.58,
+        "summary": "Found 0 matching restaurant(s) in Pune",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 86,
+    "total_orders": 11,
+    "total_confirmations": 41,
+    "total_cart_items": 34,
+    "user_cart": {
+      "id": "e3f061b0-58b2-49be-9f71-569c173966d0",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 86,
+    "total_orders": 11,
+    "total_confirmations": 41,
+    "total_cart_items": 34,
+    "user_cart": {
+      "id": "e3f061b0-58b2-49be-9f71-569c173966d0",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 14196.66,
+  "status": "FAIL",
+  "reason": "Expected cart + preview before confirmation, but cart is empty",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 13089.03,
+  "tool_latency_ms": 18.0,
+  "usage": {
+    "input_tokens": 10164,
+    "output_tokens": 125,
+    "total_tokens": 10289
+  }
+}

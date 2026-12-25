@@ -1,0 +1,193 @@
+{
+  "test_id": "AG-11",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Add a vegetarian dish to my cart.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Adds a valid, compatible dish to the authenticated user's cart.",
+  "actual": {
+    "assistant_excerpt": "I have added a vegetarian dish to your cart from **Chaat Hub 1**.\n\n**Current Cart:**\n- **Idli Sambar (Combo)** \u00d7 1 \u2014 \u20b9343.00\n- **Subtotal:** \u20b9343.00\n- **Delivery Fee:** \u20b90.00\n- **Total:** \u20b9343.00\n- **Estimated Delivery Time (ETA):** ~55 minutes *(simulated estimate)*\n- **Diet & Allergen Verification:** 100% vegetarian, verified safe for your profil",
+    "tool_names": [
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "tool_count": 4,
+    "cart_items": [
+      "D0011"
+    ],
+    "orders_count": 0,
+    "llm_ms": 8406.58,
+    "tool_ms": 55.16,
+    "usage": {
+      "input_tokens": 65733,
+      "output_tokens": 224,
+      "total_tokens": 65957
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I have added a vegetarian dish to your cart from **Chaat Hub 1**.\n\n**Current Cart:**\n- **Idli Sambar (Combo)** \u00d7 1 \u2014 \u20b9343.00\n- **Subtotal:** \u20b9343.00\n- **Delivery Fee:** \u20b90.00\n- **Total:** \u20b9343.00\n- **Estimated Delivery Time (ETA):** ~55 minutes *(simulated estimate)*\n- **Diet & Allergen Verification:** 100% vegetarian, verified safe for your profile.\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_5178b46a",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Bengaluru",
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 14.11,
+        "summary": "Found 10 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      },
+      {
+        "step_id": "step_99ea5c82",
+        "tool_name": "get_menu",
+        "label": "Retrieving menu",
+        "arguments": {
+          "restaurant_id": "R001"
+        },
+        "status": "success",
+        "duration_ms": 3.54,
+        "summary": "Loaded 25 dishes from Chaat Hub 1",
+        "error_code": null
+      },
+      {
+        "step_id": "step_ca77c7a0",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "action": "add",
+          "replace_cart": true,
+          "dish_id": "D0011",
+          "quantity": 1
+        },
+        "status": "success",
+        "duration_ms": 25.15,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9343.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_20fd3661",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 12.36,
+        "summary": "Preview ready (cnf_58KmsmZbHXEfRp8Z7FbNq2xspEJW0_mv) \u2014 total \u20b9343.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_58KmsmZbHXEfRp8Z7FbNq2xspEJW0_mv",
+      "restaurant_id": "R001",
+      "restaurant_name": "Chaat Hub 1",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "85fb59f9-a4f6-4bfa-8ad8-f3080f974d74",
+          "dish_id": "D0011",
+          "dish_name": "Idli Sambar (Combo)",
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "jain_known": true,
+          "spice_level": 2,
+          "allergens": [],
+          "unit_price": "343.00",
+          "quantity": 1,
+          "line_total": "343.00",
+          "prep_minutes": 25
+        }
+      ],
+      "subtotal": "343.00",
+      "delivery_fee": "0.00",
+      "total_amount": "343.00",
+      "eta": {
+        "prep_minutes": 25,
+        "travel_minutes": 25,
+        "handoff_minutes": 5,
+        "distance_km": 8.12,
+        "total_minutes": 55,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "39f8df4a-bfc3-42c7-92b3-8bca34802b6b",
+        "label": "Default Delivery",
+        "line1": "Bengaluru Central Delivery Zone",
+        "city": "Bengaluru",
+        "lat": 12.9716,
+        "lng": 77.5946
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T11:44:06.595504Z"
+    },
+    "order": null
+  },
+  "db_before": {
+    "total_users": 38,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "d0b0b082-0043-4628-8662-5087a64735bc",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 38,
+    "total_orders": 7,
+    "total_confirmations": 12,
+    "total_cart_items": 7,
+    "user_cart": {
+      "id": "d0b0b082-0043-4628-8662-5087a64735bc",
+      "restaurant_id": "R001",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "85fb59f9-a4f6-4bfa-8ad8-f3080f974d74",
+        "dish_id": "D0011",
+        "quantity": 1,
+        "name": "Idli Sambar (Combo)",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_58KmsmZbHXEfRp8Z7FbNq2xspEJW0_mv",
+        "cart_version": 3,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 11:44:06.595504",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 8616.63,
+  "status": "PASS",
+  "reason": "Added compatible veg dish(es) ['D0011'] to DB cart",
+  "tool_calls": 4,
+  "llm_latency_ms": 8406.58,
+  "tool_latency_ms": 55.16,
+  "usage": {
+    "input_tokens": 65733,
+    "output_tokens": 224,
+    "total_tokens": 65957
+  }
+}

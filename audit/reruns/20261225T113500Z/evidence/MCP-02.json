@@ -1,0 +1,21 @@
+{
+  "test_id": "MCP-02",
+  "category": "C_mcp_protocol",
+  "action": "POST /mcp unauthenticated, invalid, expired tokens",
+  "preconditions": "Live Streamable HTTP /mcp",
+  "expected": "401 on all three",
+  "actual": {
+    "unauth": 401,
+    "invalid": 401,
+    "expired": 401
+  },
+  "http_status": 401,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 125.58,
+  "status": "PASS",
+  "reason": "All unauthenticated/invalid/expired MCP requests rejected with 401"
+}

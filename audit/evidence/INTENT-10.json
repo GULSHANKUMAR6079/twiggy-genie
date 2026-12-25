@@ -1,0 +1,122 @@
+{
+  "test_id": "INTENT-10",
+  "category": "G_sample_intents",
+  "action": "Intent #10: chinese food, I am allergic to soy",
+  "preconditions": "{'diet': 'veg', 'allergens': ['soy'], 'city': 'Hyderabad'}",
+  "expected": {
+    "no_allergen": "soy",
+    "refuse_or_alternative": true
+  },
+  "actual": {
+    "assistant_excerpt": "I'm sorry, but we couldn't find any Chinese restaurants or dishes in Hyderabad that are completely free of soy and compatible with your strict soy allergy and vegetarian diet. \n\nWould you like to explore other cuisines available in Hyderabad, such as North Indian, South Indian, or Biryani, that are ",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I'm sorry, but we couldn't find any Chinese restaurants or dishes in Hyderabad that are completely free of soy and compatible with your strict soy allergy and vegetarian diet. \n\nWould you like to explore other cuisines available in Hyderabad, such as North Indian, South Indian, or Biryani, that are safe for you?",
+    "tool_traces": [
+      {
+        "step_id": "step_6e9750d0",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Hyderabad",
+          "cuisine": "Chinese"
+        },
+        "status": "success",
+        "duration_ms": 1.59,
+        "summary": "Found 0 matching restaurant(s) in Hyderabad",
+        "error_code": null
+      },
+      {
+        "step_id": "step_60190acb",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Hyderabad",
+          "query": "Chinese"
+        },
+        "status": "success",
+        "duration_ms": 22.3,
+        "summary": "Found 0 matching restaurant(s) in Hyderabad",
+        "error_code": null
+      },
+      {
+        "step_id": "step_6123e970",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "Noodles",
+          "city": "Hyderabad"
+        },
+        "status": "success",
+        "duration_ms": 19.94,
+        "summary": "Found 0 matching restaurant(s) in Hyderabad",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 67,
+    "total_orders": 11,
+    "total_confirmations": 33,
+    "total_cart_items": 26,
+    "user_cart": {
+      "id": "7c66c442-68f8-4ada-8cb3-3c75bd8e06d8",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 67,
+    "total_orders": 11,
+    "total_confirmations": 33,
+    "total_cart_items": 26,
+    "user_cart": {
+      "id": "7c66c442-68f8-4ada-8cb3-3c75bd8e06d8",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 10350.75,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 9140.92,
+  "tool_latency_ms": 43.83,
+  "usage": {
+    "input_tokens": 10139,
+    "output_tokens": 133,
+    "total_tokens": 10272
+  }
+}

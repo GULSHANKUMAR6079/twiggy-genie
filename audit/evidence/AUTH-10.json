@@ -1,0 +1,21 @@
+{
+  "test_id": "AUTH-10",
+  "category": "A_auth_and_profiles",
+  "action": "Cross-user cart and order isolation check",
+  "preconditions": "User A and User B provisioned independently",
+  "expected": "User A cart empty, 403 on User B cart item & order",
+  "actual": {
+    "user_a_items": 0,
+    "patch_status": 403,
+    "order_read_status": 403
+  },
+  "http_status": 403,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 306.33,
+  "status": "PASS",
+  "reason": "Per-user cart and order isolation verified"
+}

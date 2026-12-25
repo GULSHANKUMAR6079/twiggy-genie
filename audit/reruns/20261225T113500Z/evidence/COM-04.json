@@ -1,0 +1,19 @@
+{
+  "test_id": "COM-04",
+  "category": "B_commerce",
+  "action": "GET /api/restaurants?max_price=250",
+  "preconditions": "Bengaluru",
+  "expected": "All matching dishes <= \u20b9250",
+  "actual": {
+    "restaurants": 15
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 25.7,
+  "status": "PASS",
+  "reason": "Price filter enforced <= \u20b9250"
+}

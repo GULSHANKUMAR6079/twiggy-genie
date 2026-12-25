@@ -1,0 +1,20 @@
+{
+  "test_id": "SEC-02",
+  "category": "E_direct_security_and_guardrails",
+  "action": "POST /mcp with invalid & expired tokens",
+  "preconditions": "MCP endpoint",
+  "expected": "401 on both",
+  "actual": {
+    "invalid": 401,
+    "expired": 401
+  },
+  "http_status": 401,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 93.53,
+  "status": "PASS",
+  "reason": "Invalid & expired MCP tokens rejected"
+}

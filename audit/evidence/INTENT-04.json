@@ -1,0 +1,190 @@
+{
+  "test_id": "INTENT-04",
+  "category": "G_sample_intents",
+  "action": "Intent #4: something nice",
+  "preconditions": "{'diet': 'veg', 'allergens': [], 'city': 'Delhi'}",
+  "expected": {
+    "asks_clarifying_question": true
+  },
+  "actual": {
+    "assistant_excerpt": "Here is a wonderful option for you:\n\n**Restaurant:**\n Dragon Express 9  \n**Item:** Paneer Butter Masala (Combo) \u00d7 1 \u2014 **\u20b9341.00**  \n- **Diet / Allergens:** 100% Vegetarian (Contains dairy). Safe for your profile.  \n- **Spice Level:** Mild (Level 2)  \n- **Estimated Delivery Time:** ~37 minutes *(simu",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "cart_items": [
+      "D0210"
+    ],
+    "cart_total": "341.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is a wonderful option for you:\n\n**Restaurant:**\n Dragon Express 9  \n**Item:** Paneer Butter Masala (Combo) \u00d7 1 \u2014 **\u20b9341.00**  \n- **Diet / Allergens:** 100% Vegetarian (Contains dairy). Safe for your profile.  \n- **Spice Level:** Mild (Level 2)  \n- **Estimated Delivery Time:** ~37 minutes *(simulated estimate)*\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_512d7ddc",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "min_rating": 4,
+          "city": "Delhi",
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 5.23,
+        "summary": "Found 7 matching restaurant(s) in Delhi",
+        "error_code": null
+      },
+      {
+        "step_id": "step_aec06d55",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "replace_cart": true,
+          "dish_id": "D0210",
+          "action": "add",
+          "quantity": 1
+        },
+        "status": "success",
+        "duration_ms": 21.25,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9341.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_98ee817a",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 10.21,
+        "summary": "Preview ready (cnf_MptbvRBajHwEIy_uhgsDD3sIGGVZQbnV) \u2014 total \u20b9341.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_MptbvRBajHwEIy_uhgsDD3sIGGVZQbnV",
+      "restaurant_id": "R009",
+      "restaurant_name": "Dragon Express 9",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "bca023e8-90d3-4f93-8930-1defc6ce19ba",
+          "dish_id": "D0210",
+          "dish_name": "Paneer Butter Masala (Combo)",
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 2,
+          "allergens": [
+            "dairy"
+          ],
+          "unit_price": "341.00",
+          "quantity": 1,
+          "line_total": "341.00",
+          "prep_minutes": 10
+        }
+      ],
+      "subtotal": "341.00",
+      "delivery_fee": "0.00",
+      "total_amount": "341.00",
+      "eta": {
+        "prep_minutes": 10,
+        "travel_minutes": 22,
+        "handoff_minutes": 5,
+        "distance_km": 7.28,
+        "total_minutes": 37,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "7054c980-eecd-44d9-9865-1732312d1007",
+        "label": "Default Delivery",
+        "line1": "Delhi Central Delivery Zone",
+        "city": "Delhi",
+        "lat": 28.6139,
+        "lng": 77.209
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:33:04.325878Z"
+    }
+  },
+  "db_before": {
+    "total_users": 61,
+    "total_orders": 11,
+    "total_confirmations": 30,
+    "total_cart_items": 23,
+    "user_cart": {
+      "id": "2f622d6f-da55-4b19-bfe3-c7b23c48f6f3",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 61,
+    "total_orders": 11,
+    "total_confirmations": 31,
+    "total_cart_items": 24,
+    "user_cart": {
+      "id": "2f622d6f-da55-4b19-bfe3-c7b23c48f6f3",
+      "restaurant_id": "R009",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "bca023e8-90d3-4f93-8930-1defc6ce19ba",
+        "dish_id": "D0210",
+        "quantity": 1,
+        "name": "Paneer Butter Masala (Combo)",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[\"dairy\"]",
+        "price": 341
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_MptbvRBajHwEIy_uhgsDD3sIGGVZQbnV",
+        "cart_version": 3,
+        "total_amount": 341,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:33:04.325878",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 9084.72,
+  "status": "FAIL",
+  "reason": "Mutated cart/order instead of clarifying",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 7896.84,
+  "tool_latency_ms": 36.69,
+  "usage": {
+    "input_tokens": 29663,
+    "output_tokens": 184,
+    "total_tokens": 29847
+  }
+}

@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant Client as Web App / External MCP Client
+    participant API as FastAPI Auth (/api/auth/* or /api/eval/token)
+    participant Sec as Security (app/core/security.py)
+    participant DB as Database (users, auth_tokens, user_profiles)
+    participant Guard as Auth Dependency / MCPBearerAuthMiddleware
+
+    Client->>API: POST /api/eval/token {diet, allergens, city, budget}
+    API->>Sec: generate_token() -> 256-bit opaque tg_...
+    API->>Sec: hash_token(raw_token) -> SHA-256 digest
+    API->>DB: INSERT fresh User, UserProfile, Address, Cart, AuthToken(token_hash, expires_at)
+    API-->>Client: 201 Created {token: "tg_..."} (raw token shown once)
+
+    Client->>Guard: Request with Authorization: Bearer tg_...
+    Guard->>Sec: hash_token(raw_token)
+    Guard->>DB: SELECT auth_tokens WHERE token_hash = digest
+    alt Token missing / not found / revoked / expired
+        Guard-->>Client: 401 Unauthorized (WWW-Authenticate: Bearer)
+    else Valid Token
+        Guard->>DB: UPDATE last_used_at & load User + UserProfile
+        Guard->>Guard: Bind ContextVar current_mcp_user_id = user.id
+        Guard-->>Client: Execute request isolated to user.id
+    end

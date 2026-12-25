@@ -1,0 +1,346 @@
+"""Isolated PostgreSQL transaction & migration verification suite.
+
+Strictly reads `TEST_POSTGRES_URL` (NEVER `DATABASE_URL`) and refuses to run against
+the production Neon database or the same URL configured in `DATABASE_URL`.
+Runs full Alembic migrations from initial schema (`6613203521bb`) through current
+head (`8b3c1f4d9a2e`), verifies nullable Jain metadata upgrade + rollback behaviour,
+seeds the official dataset inside the isolated PostgreSQL test database, verifies:
+  1. Confirmation consumption (FOR UPDATE + single-use replay & expiry)
+  2. Concurrent order placement (6 parallel threads racing on one confirmation_id)
+  3. Cart snapshot validation & rollback atomicity (no partial orders on failure)
+  4. Per-user isolation (cart, confirmation, and order ownership)
+  5. Order lifecycle transitions + nullable Jain metadata on PostgreSQL
+and resets the isolated test database (`alembic downgrade base`) in teardown.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.config import get_settings
+from app.core.errors import ConflictError, ForbiddenError, PolicyViolationError
+from app.db.session import normalize_database_url
+from app.models.entities import Dish, Order, OrderConfirmation, OrderItem, User
+from app.schemas.auth import DietLiteral, EvalTokenRequest
+from app.services import auth_service, commerce_service
+from app.services.lifecycle import InvalidTransition, OrderStatus, assert_transition
+
+ROOT = Path(__file__).resolve().parents[3]
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+def _create_isolated_eval_user(
+    db: Session,
+    *,
+    diet: DietLiteral = "veg",
+    allergens: list[str] | None = None,
+    city: str = "Bengaluru",
+    budget: Decimal | None = Decimal("500"),
+) -> User:
+    """Create a fresh evaluation user using the real application auth API."""
+    raw_token = auth_service.create_eval_user_and_token(
+        db,
+        EvalTokenRequest(
+            diet=diet,
+            allergens=allergens or [],
+            city=city,
+            budget=budget,
+        ),
+    )
+    return auth_service.authenticate_bearer_token(db, raw_token)
+
+
+def _get_isolated_pg_url() -> str:
+    test_url = (os.environ.get("TEST_POSTGRES_URL") or "").strip()
+    if not test_url:
+        pytest.skip(
+            "TEST_POSTGRES_URL is not set. Provide an isolated non-production PostgreSQL URL "
+            "(e.g. local Docker Postgres) to run PostgreSQL transaction verification."
+        )
+    prod_url = (os.environ.get("DATABASE_URL") or "").strip()
+    if prod_url and test_url == prod_url:
+        pytest.fail("SAFETY ABORT: TEST_POSTGRES_URL must never equal DATABASE_URL (production DB).")
+    if "neon.tech" in test_url.lower() and os.environ.get("ALLOW_ISOLATED_TEST_NEON_BRANCH") != "1":
+        pytest.fail(
+            "SAFETY ABORT: Refusing to connect to neon.tech without an explicit isolated test branch flag."
+        )
+    normalized = normalize_database_url(test_url)
+    if not normalized.startswith("postgresql"):
+        pytest.fail(f"TEST_POSTGRES_URL must be a PostgreSQL URL, got dialect: {normalized.split(':', 1)[0]}")
+    return normalized
+
+
+@pytest.fixture(scope="module")
+def pg_session_factory():
+    pg_url = _get_isolated_pg_url()
+    old_db_url = os.environ.get("DATABASE_URL")
+    os.environ["DATABASE_URL"] = pg_url
+    get_settings.cache_clear()
+
+    alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+
+    engine = create_engine(pg_url, future=True, pool_pre_ping=True)
+    SessionFactory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+    # 1. Start from clean base and verify full migration chain: base -> initial -> head -> rollback -> head
+    command.downgrade(alembic_cfg, "base")
+    command.upgrade(alembic_cfg, "6613203521bb")
+
+    # Seed pre-migration probe row to confirm data preservation across nullable Jain migration & rollback
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO restaurants (id,name,city,cuisine,description,lat,lng,rating,open_hours,is_open,price_band) "
+                "VALUES ('R_MIG','Migration Probe','Bengaluru','South Indian','',12.97,77.59,4.5,'09-22',true,2)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO dishes (id,restaurant_id,name,veg_type,jain_friendly,spice_level,allergens,allergens_known,price,prep_minutes,rating,is_available) "
+                "VALUES ('D_MIG_T','R_MIG','Known Jain','veg',true,1,'[]'::jsonb,true,120.00,10,4.5,true), "
+                "('D_MIG_F','R_MIG','Known NonJain','veg',false,2,'[]'::jsonb,true,140.00,12,4.4,true)"
+            )
+        )
+
+    command.upgrade(alembic_cfg, "head")
+
+    with engine.begin() as conn:
+        preserved = dict(
+            (r[0], (r[1], r[2]))
+            for r in conn.execute(
+                text("SELECT id, jain_friendly, jain_known FROM dishes WHERE id IN ('D_MIG_T', 'D_MIG_F')")
+            ).fetchall()
+        )
+        assert preserved["D_MIG_T"] == (True, True)
+        assert preserved["D_MIG_F"] == (False, True)
+        # Verify NULL jain_friendly insert succeeds at current head
+        conn.execute(
+            text(
+                "INSERT INTO dishes (id,restaurant_id,name,veg_type,jain_friendly,jain_known,spice_level,allergens,allergens_known,price,prep_minutes,rating,is_available) "
+                "VALUES ('D_MIG_N','R_MIG','Unknown Jain','veg',NULL,false,1,'[]'::jsonb,true,160.00,10,4.2,true)"
+            )
+        )
+
+    # Verify rollback coalesces NULL to false and restores NOT NULL cleanly
+    command.downgrade(alembic_cfg, "6613203521bb")
+    with engine.connect() as conn:
+        col_state = conn.execute(
+            text(
+                "SELECT column_name, is_nullable FROM information_schema.columns "
+                "WHERE table_name = 'dishes' AND column_name IN ('jain_friendly', 'jain_known')"
+            )
+        ).fetchall()
+        assert dict(col_state) == {"jain_friendly": "NO"}
+        coalesced = conn.execute(text("SELECT jain_friendly FROM dishes WHERE id = 'D_MIG_N'")).scalar_one()
+        assert coalesced is False
+
+    # Re-upgrade cleanly to head and remove migration probe rows before seeding full official dataset
+    command.upgrade(alembic_cfg, "head")
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM dishes WHERE restaurant_id = 'R_MIG'"))
+        conn.execute(text("DELETE FROM restaurants WHERE id = 'R_MIG'"))
+
+    scripts_dir = str(ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from import_dataset import import_dataset
+
+    with SessionFactory() as db:
+        stats = import_dataset(db, raw_dir=ROOT / "data" / "raw")
+        assert stats["restaurants_inserted"] == 120
+        assert stats["dishes_inserted"] == 3000
+
+    try:
+        yield SessionFactory, engine
+    finally:
+        # Reset isolated test database cleanly so zero test artifacts persist
+        try:
+            command.downgrade(alembic_cfg, "base")
+        finally:
+            engine.dispose()
+            if old_db_url is None:
+                os.environ.pop("DATABASE_URL", None)
+            else:
+                os.environ["DATABASE_URL"] = old_db_url
+            get_settings.cache_clear()
+
+
+def test_pg_confirmation_consumption_replay_and_expiry(pg_session_factory):
+    SessionFactory, _ = pg_session_factory
+    with SessionFactory() as db:
+        user = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("500"))
+        commerce_service.add_to_cart(db, user, dish_id="D0001", quantity=1)
+        pv = commerce_service.preview_order(db, user)
+
+        # Expire confirmation and verify rejection
+        conf = db.get(OrderConfirmation, pv.confirmation_id)
+        assert conf is not None
+        conf.expires_at = datetime.now(UTC) - timedelta(minutes=2)
+        db.commit()
+        with pytest.raises(ConflictError) as exc_exp:
+            commerce_service.place_order(db, user, pv.confirmation_id)
+        assert exc_exp.value.code == "CONFIRMATION_EXPIRED"
+
+        # Fresh preview succeeds once, then replay is rejected
+        pv2 = commerce_service.preview_order(db, user)
+        order = commerce_service.place_order(db, user, pv2.confirmation_id)
+        assert order.status == "PLACED"
+        with pytest.raises(ConflictError) as exc_rep:
+            commerce_service.place_order(db, user, pv2.confirmation_id)
+        assert exc_rep.value.code == "CONFIRMATION_ALREADY_USED"
+
+
+def test_pg_concurrent_order_placement_row_locking(pg_session_factory):
+    SessionFactory, _ = pg_session_factory
+    with SessionFactory() as db:
+        user = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("500"))
+        commerce_service.add_to_cart(db, user, dish_id="D0001", quantity=1)
+        pv = commerce_service.preview_order(db, user)
+        uid, cid = user.id, pv.confirmation_id
+
+    def _attempt(_: int) -> str:
+        with SessionFactory() as tdb:
+            u = auth_service.load_user_full(tdb, uid)
+            try:
+                o = commerce_service.place_order(tdb, u, cid)
+                return f"OK:{o.id}"
+            except ConflictError as exc:
+                return f"CONFLICT:{exc.code}"
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        outcomes = list(pool.map(_attempt, range(6)))
+
+    successes = [o for o in outcomes if o.startswith("OK:")]
+    conflicts = [o for o in outcomes if o.startswith("CONFLICT:")]
+    assert len(successes) == 1, outcomes
+    assert len(conflicts) == 5, outcomes
+    with SessionFactory() as db:
+        orders = db.scalars(select(Order).where(Order.confirmation_id == cid)).all()
+        assert len(orders) == 1
+
+
+def test_pg_cart_snapshot_validation_and_rollback_atomicity(pg_session_factory):
+    SessionFactory, _ = pg_session_factory
+    with SessionFactory() as db:
+        user = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("800"))
+        commerce_service.add_to_cart(db, user, dish_id="D0001", quantity=1)
+        pv = commerce_service.preview_order(db, user)
+        commerce_service.add_to_cart(db, user, dish_id="D0005", quantity=1)
+        with pytest.raises(ConflictError) as exc:
+            commerce_service.place_order(db, user, pv.confirmation_id)
+        assert exc.value.code == "CART_MODIFIED_AFTER_PREVIEW"
+
+        # Verify rollback atomicity: confirmation remains unconsumed, 0 orders created, cart intact
+        conf = db.get(OrderConfirmation, pv.confirmation_id)
+        assert conf is not None and conf.consumed_at is None
+        assert db.scalars(select(Order).where(Order.user_id == user.id)).all() == []
+        assert len(commerce_service.get_cart(db, user).items) == 2
+
+
+def test_pg_user_isolation(pg_session_factory):
+    SessionFactory, _ = pg_session_factory
+    with SessionFactory() as db:
+        ua = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("500"))
+        ub = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("500"))
+        cart_b = commerce_service.add_to_cart(db, ub, dish_id="D0001", quantity=1)
+        pv_b = commerce_service.preview_order(db, ub)
+
+        # User A cannot mutate User B's cart item or use User B's confirmation
+        with pytest.raises(ForbiddenError):
+            commerce_service.update_cart_item(db, ua, cart_b.items[0].id, quantity=2)
+        with pytest.raises(ForbiddenError):
+            commerce_service.place_order(db, ua, pv_b.confirmation_id)
+
+        # User B places order; User A cannot track or cancel it
+        order_b = commerce_service.place_order(db, ub, pv_b.confirmation_id)
+        with pytest.raises(ForbiddenError):
+            commerce_service.track_order(db, ua, order_b.id)
+        with pytest.raises(ForbiddenError):
+            commerce_service.cancel_order(db, ua, order_b.id)
+
+
+def test_pg_order_lifecycle_and_nullable_jain_metadata(pg_session_factory):
+    SessionFactory, engine = pg_session_factory
+    with engine.connect() as conn:
+        col_info = conn.execute(
+            text(
+                "SELECT column_name, is_nullable FROM information_schema.columns "
+                "WHERE table_name = 'dishes' AND column_name IN ('jain_friendly', 'jain_known')"
+            )
+        ).fetchall()
+        col_map = dict(col_info)
+        assert col_map["jain_friendly"] == "YES"
+        assert col_map["jain_known"] == "NO"
+
+    with SessionFactory() as db:
+        # Verify conservative rejection of unknown Jain metadata on PostgreSQL
+        unknown_dish = Dish(
+            id="D9994",
+            restaurant_id="R001",
+            name="PG Unknown Jain Dish",
+            veg_type="veg",
+            jain_friendly=None,
+            jain_known=False,
+            spice_level=1,
+            allergens=[],
+            allergens_known=True,
+            price=Decimal("200.00"),
+            prep_minutes=10,
+            rating=Decimal("4.2"),
+            is_available=True,
+        )
+        db.add(unknown_dish)
+        db.commit()
+        try:
+            uj = _create_isolated_eval_user(db, diet="jain", allergens=[], city="Bengaluru", budget=Decimal("500"))
+            with pytest.raises(PolicyViolationError) as exc_j:
+                commerce_service.add_to_cart(db, uj, dish_id="D9994", quantity=1)
+            assert exc_j.value.code == "JAIN_METADATA_UNKNOWN"
+
+            # Non-Jain veg user can place order containing nullable OrderItem.jain_friendly
+            uv_null = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("500"))
+            commerce_service.add_to_cart(db, uv_null, dish_id="D9994", quantity=1)
+            pv_null = commerce_service.preview_order(db, uv_null)
+            ord_null = commerce_service.place_order(db, uv_null, pv_null.confirmation_id)
+            assert ord_null.items[0].jain_friendly is None
+        finally:
+            db.query(OrderItem).filter(OrderItem.dish_id == "D9994").delete()
+            d = db.get(Dish, "D9994")
+            if d:
+                db.delete(d)
+            db.commit()
+
+        # Verify full order lifecycle transitions + delivered cancellation rejection
+        uv = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("500"))
+        commerce_service.add_to_cart(db, uv, dish_id="D0001", quantity=1)
+        pv = commerce_service.preview_order(db, uv)
+        order = commerce_service.place_order(db, uv, pv.confirmation_id)
+        assert order.status == "PLACED"
+
+        with pytest.raises(InvalidTransition):
+            assert_transition(OrderStatus.DELIVERED, OrderStatus.PLACED)
+
+        tracked = commerce_service.track_order(db, uv, order.id, now=datetime.now(UTC) + timedelta(hours=2))
+        assert tracked.current_status == "DELIVERED"
+        assert [e.to_status for e in tracked.events] == [
+            "PLACED",
+            "ACCEPTED",
+            "PREPARING",
+            "OUT_FOR_DELIVERY",
+            "DELIVERED",
+        ]
+        with pytest.raises(ConflictError) as exc_c:
+            commerce_service.cancel_order(db, uv, order.id)
+        assert exc_c.value.code == "ORDER_NOT_CANCELLABLE"

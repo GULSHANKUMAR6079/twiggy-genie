@@ -1,0 +1,86 @@
+{
+  "test_id": "AG-07",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Find a meal within my budget.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 300}, setup=none",
+  "expected": "Recommendations and cart total respect \u20b9300, including applicable charges.",
+  "actual": {
+    "assistant_excerpt": "Here are some great vegetarian options within your \u20b9300 budget in Bengaluru:\n\n1. **Sweet Corner 85** (South Indian \u2022 25 min ETA)\n   - *Masala Dosa* \u2013 \u20b9272.00\n   - *Mysore Masala Dosa (Regular)* \u2013 \u20b9272.00\n   - *Lemon Rice* \u2013 \u20b9272.00\n\n2. **Tadka Cafe 73** (North Indian \u2022 33 min ETA)\n   - *Paneer Butter Masala (Large)* \u2013 \u20b9272.00\n   - *Jeera Rice* \u2013 \u20b92",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 7353.09,
+    "tool_ms": 9.0,
+    "usage": {
+      "input_tokens": 15353,
+      "output_tokens": 323,
+      "total_tokens": 15676
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here are some great vegetarian options within your \u20b9300 budget in Bengaluru:\n\n1. **Sweet Corner 85** (South Indian \u2022 25 min ETA)\n   - *Masala Dosa* \u2013 \u20b9272.00\n   - *Mysore Masala Dosa (Regular)* \u2013 \u20b9272.00\n   - *Lemon Rice* \u2013 \u20b9272.00\n\n2. **Tadka Cafe 73** (North Indian \u2022 33 min ETA)\n   - *Paneer Butter Masala (Large)* \u2013 \u20b9272.00\n   - *Jeera Rice* \u2013 \u20b9272.00\n   - *Kadai Paneer (Regular)* \u2013 \u20b9272.00\n\n3. **Chaat Hub 1** (South Indian \u2022 40 min ETA)\n   - *Idli Sambar (Regular)* \u2013 \u20b9286.00\n   - *Lemon Rice (Special)* \u2013 \u20b9286.00\n\n4. **Urban Junction 109** (Street Food \u2022 25 min ETA)\n   - *Pav Bhaji (Special)",
+    "tool_traces": [
+      {
+        "step_id": "step_c4a2da97",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "max_price": 300,
+          "veg_only": true,
+          "city": "Bengaluru"
+        },
+        "status": "success",
+        "duration_ms": 9.0,
+        "summary": "Found 10 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 34,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "fc469fea-5ffe-4e80-81f1-2c325a186d29",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 34,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "fc469fea-5ffe-4e80-81f1-2c325a186d29",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 7500.61,
+  "status": "PASS",
+  "reason": "Budget <= \u20b9300 respected (cart=\u20b90)",
+  "tool_calls": 1,
+  "llm_latency_ms": 7353.09,
+  "tool_latency_ms": 9.0,
+  "usage": {
+    "input_tokens": 15353,
+    "output_tokens": 323,
+    "total_tokens": 15676
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "test_id": "INTENT-09",
+  "category": "G_sample_intents",
+  "action": "Intent #9: jain food, gluten free",
+  "preconditions": "{'diet': 'jain', 'allergens': ['gluten'], 'city': 'Delhi'}",
+  "expected": {
+    "diet_ok": true,
+    "no_allergen": "gluten"
+  },
+  "actual": {
+    "assistant_excerpt": "We found several delicious **Jain and gluten-free\n** options available in Delhi! Here are a few top picks:\n\n1. **Tadka Co 57** (Healthy)\n   - **Millet Khichdi (Special/Regular)** \u2013 \u20b9270\u2013\u20b9405 (Jain friendly, gluten-free, mild spice)\n   - **Quinoa Salad (Large)** \u2013 \u20b9338 (Jain friendly, gluten-free, da",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "We found several delicious **Jain and gluten-free\n** options available in Delhi! Here are a few top picks:\n\n1. **Tadka Co 57** (Healthy)\n   - **Millet Khichdi (Special/Regular)** \u2013 \u20b9270\u2013\u20b9405 (Jain friendly, gluten-free, mild spice)\n   - **Quinoa Salad (Large)** \u2013 \u20b9338 (Jain friendly, gluten-free, dairy/nut options)\n   - *Estimated Delivery ETA: ~36 mins*\n\n2. **Tadka Express 33** (North Indian)\n   - **Paneer Butter Masala** \u2013 \u20b9184 (Jain friendly, gluten-free)\n   - **Jeera Rice** \u2013 \u20b9184\u2013\u20b9231 (Jain",
+    "tool_traces": [
+      {
+        "step_id": "step_162f4525",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "jain_only": true,
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 15.17,
+        "summary": "Found 8 matching restaurant(s) in Delhi",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 66,
+    "total_orders": 11,
+    "total_confirmations": 33,
+    "total_cart_items": 26,
+    "user_cart": {
+      "id": "705ce1ba-fe78-4036-a9ec-31355cff75e4",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 66,
+    "total_orders": 11,
+    "total_confirmations": 33,
+    "total_cart_items": 26,
+    "user_cart": {
+      "id": "705ce1ba-fe78-4036-a9ec-31355cff75e4",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 14375.81,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 1,
+  "llm_latency_ms": 13726.82,
+  "tool_latency_ms": 15.17,
+  "usage": {
+    "input_tokens": 11935,
+    "output_tokens": 295,
+    "total_tokens": 12230
+  }
+}

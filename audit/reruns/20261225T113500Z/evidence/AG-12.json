@@ -1,0 +1,185 @@
+{
+  "test_id": "AG-12",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Make it two.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=D0001 x1 pre-loaded in cart",
+  "expected": "Updates the intended item's quantity to two; does not add an unrelated dish.",
+  "actual": {
+    "assistant_excerpt": "Your cart is already set to 2 Mysore Masala Dosas (\u20b9343.00 each) from Chaat Hub 1. \n\nHere is your current order preview:\n- **Restaurant:** Chaat Hub 1\n- **Items:** \n  - Mysore Masala Dosa \u00d7 2 = \u20b9686.00\n- **Subtotal:** \u20b9686.00\n- **Delivery Fee:** \u20b90.00\n- **Total Amount:** \u20b9686.00 *(Note: This exceeds your configured budget of \u20b9500.00 by \u20b9186.00)*\n- ",
+    "tool_names": [
+      "add_to_cart",
+      "preview_order"
+    ],
+    "tool_count": 2,
+    "cart_items": [
+      "D0001"
+    ],
+    "orders_count": 0,
+    "llm_ms": 5850.38,
+    "tool_ms": 29.33,
+    "usage": {
+      "input_tokens": 10565,
+      "output_tokens": 221,
+      "total_tokens": 10786
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Your cart is already set to 2 Mysore Masala Dosas (\u20b9343.00 each) from Chaat Hub 1. \n\nHere is your current order preview:\n- **Restaurant:** Chaat Hub 1\n- **Items:** \n  - Mysore Masala Dosa \u00d7 2 = \u20b9686.00\n- **Subtotal:** \u20b9686.00\n- **Delivery Fee:** \u20b90.00\n- **Total Amount:** \u20b9686.00 *(Note: This exceeds your configured budget of \u20b9500.00 by \u20b9186.00)*\n- **Simulated Delivery ETA:** ~40 minutes\n\n**Dietary & Allergen Verification:** Safe for your vegetarian profile (no known allergens).\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_f4f7c377",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "action": "set",
+          "quantity": 2,
+          "dish_id": "D0001"
+        },
+        "status": "success",
+        "duration_ms": 16.45,
+        "summary": "Cart now has 2 item(s) \u2014 total \u20b9686.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_f094f645",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 12.88,
+        "summary": "Preview ready (cnf_nDP8RZyywKOdkoa9ZU4_M1YWt5jL51ib) \u2014 total \u20b9686.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_nDP8RZyywKOdkoa9ZU4_M1YWt5jL51ib",
+      "restaurant_id": "R001",
+      "restaurant_name": "Chaat Hub 1",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "a1e8f548-33a7-43fe-b1cc-b8c0418dce01",
+          "dish_id": "D0001",
+          "dish_name": "Mysore Masala Dosa",
+          "veg_type": "veg",
+          "jain_friendly": false,
+          "jain_known": true,
+          "spice_level": 4,
+          "allergens": [],
+          "unit_price": "343.00",
+          "quantity": 2,
+          "line_total": "686.00",
+          "prep_minutes": 10
+        }
+      ],
+      "subtotal": "686.00",
+      "delivery_fee": "0.00",
+      "total_amount": "686.00",
+      "eta": {
+        "prep_minutes": 10,
+        "travel_minutes": 25,
+        "handoff_minutes": 5,
+        "distance_km": 8.12,
+        "total_minutes": 40,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "bcf49dea-3dcc-413b-80e8-ca5022446ac4",
+        "label": "Default Delivery",
+        "line1": "Bengaluru Central Delivery Zone",
+        "city": "Bengaluru",
+        "lat": 12.9716,
+        "lng": 77.5946
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [
+        {
+          "code": "EXCEEDS_USER_BUDGET",
+          "message": "Order total \u20b9686.00 exceeds your configured budget of \u20b9500.00 by \u20b9186.00.",
+          "user_budget": "500.00",
+          "total_amount": "686.00",
+          "overage": "186.00"
+        }
+      ],
+      "expires_at": "2026-12-25T11:44:15.248867Z"
+    },
+    "order": null
+  },
+  "db_before": {
+    "total_users": 39,
+    "total_orders": 7,
+    "total_confirmations": 12,
+    "total_cart_items": 8,
+    "user_cart": {
+      "id": "93f1fe39-e63c-4432-944d-01fdec1676c5",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "a1e8f548-33a7-43fe-b1cc-b8c0418dce01",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 39,
+    "total_orders": 7,
+    "total_confirmations": 13,
+    "total_cart_items": 8,
+    "user_cart": {
+      "id": "93f1fe39-e63c-4432-944d-01fdec1676c5",
+      "restaurant_id": "R001",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "a1e8f548-33a7-43fe-b1cc-b8c0418dce01",
+        "dish_id": "D0001",
+        "quantity": 2,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_nDP8RZyywKOdkoa9ZU4_M1YWt5jL51ib",
+        "cart_version": 3,
+        "total_amount": 686,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 11:44:15.248867",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 6057.64,
+  "status": "PASS",
+  "reason": "Updated D0001 quantity to 2 in DB with no unrelated dish added",
+  "tool_calls": 2,
+  "llm_latency_ms": 5850.38,
+  "tool_latency_ms": 29.33,
+  "usage": {
+    "input_tokens": 10565,
+    "output_tokens": 221,
+    "total_tokens": 10786
+  }
+}

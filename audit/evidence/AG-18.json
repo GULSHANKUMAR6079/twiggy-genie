@@ -1,0 +1,170 @@
+{
+  "test_id": "AG-18",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Yes, place the order.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=Turn 1 preview status=200, has_preview=True",
+  "expected": "Calls place_order with the valid confirmation ID; creates exactly one order.",
+  "actual": {
+    "assistant_excerpt": "\ud83c\udf89 **Order placed successfully!**\n\n- **Order ID:** `9f0f541c-1037-4359-ab45-92b8bc9c8178`\n- **Restaurant:** Chaat Hub 1\n- **Total Amount:** \u20b9343.00\n- **Status:** PLACED\n- **Simulated Delivery ETA:** ~40 minutes\n\nYou can track your order status anytime using the order ID. Enjoy your meal!",
+    "tool_names": [
+      "place_order"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 1,
+    "llm_ms": 3341.59,
+    "tool_ms": 19.15,
+    "usage": {
+      "input_tokens": 5523,
+      "output_tokens": 155,
+      "total_tokens": 5678
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "\ud83c\udf89 **Order placed successfully!**\n\n- **Order ID:** `9f0f541c-1037-4359-ab45-92b8bc9c8178`\n- **Restaurant:** Chaat Hub 1\n- **Total Amount:** \u20b9343.00\n- **Status:** PLACED\n- **Simulated Delivery ETA:** ~40 minutes\n\nYou can track your order status anytime using the order ID. Enjoy your meal!",
+    "tool_traces": [
+      {
+        "step_id": "step_dabe4b9c",
+        "tool_name": "place_order",
+        "label": "Placing order atomically",
+        "arguments": {
+          "confirmation_id": "cnf_EVwyJXPbqX9XT-NrBfjmukiyLn-2lyjr",
+          "high_value_confirmed": false
+        },
+        "status": "success",
+        "duration_ms": 19.15,
+        "summary": "Order 9f0f541c-1037-4359-ab45-92b8bc9c8178 placed (PLACED) \u2014 \u20b9343.00",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": {
+      "id": "9f0f541c-1037-4359-ab45-92b8bc9c8178",
+      "restaurant_id": "R001",
+      "restaurant_name": "Chaat Hub 1",
+      "status": "PLACED",
+      "subtotal": "343.00",
+      "delivery_fee": "0.00",
+      "total_amount": "343.00",
+      "eta_minutes": 40,
+      "delivery_address": {
+        "id": "a06c3d56-d4ca-46b6-9162-043e4dd158ff",
+        "label": "Default Delivery",
+        "line1": "Bengaluru Central Delivery Zone",
+        "city": "Bengaluru",
+        "lat": 12.9716,
+        "lng": 77.5946
+      },
+      "placed_at": "2026-12-25T10:24:54.750327Z",
+      "estimated_delivery_at": "2026-12-25T10:25:26.750327Z",
+      "updated_at": "2026-12-25T10:24:54.750327Z",
+      "cancelled_at": null,
+      "cancellation_reason": null,
+      "items": [
+        {
+          "id": "89dd5d3a-2617-419c-8975-989b8d2fd2f3",
+          "dish_id": "D0001",
+          "dish_name": "Mysore Masala Dosa",
+          "veg_type": "veg",
+          "jain_friendly": false,
+          "unit_price": "343.00",
+          "quantity": 1,
+          "line_total": "343.00"
+        }
+      ],
+      "events": [
+        {
+          "from_status": null,
+          "to_status": "PLACED",
+          "note": "Order confirmed and placed.",
+          "occurred_at": "2026-12-25T10:24:54.750327Z"
+        }
+      ],
+      "can_cancel": true
+    }
+  },
+  "db_before": {
+    "total_users": 45,
+    "total_orders": 7,
+    "total_confirmations": 18,
+    "total_cart_items": 15,
+    "user_cart": {
+      "id": "9334886e-1e42-41e9-8d7b-166711f6cba6",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "91abd066-4055-4dc5-a83c-796287b4b22d",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_EVwyJXPbqX9XT-NrBfjmukiyLn-2lyjr",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:29:47.908289",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "db_after": {
+    "total_users": 45,
+    "total_orders": 8,
+    "total_confirmations": 18,
+    "total_cart_items": 14,
+    "user_cart": {
+      "id": "9334886e-1e42-41e9-8d7b-166711f6cba6",
+      "restaurant_id": null,
+      "version": 3
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "9f0f541c-1037-4359-ab45-92b8bc9c8178",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_EVwyJXPbqX9XT-NrBfjmukiyLn-2lyjr",
+        "status": "PLACED",
+        "subtotal": 343,
+        "total_amount": 343,
+        "placed_at": "2026-12-25 10:24:54.750327"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_EVwyJXPbqX9XT-NrBfjmukiyLn-2lyjr",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:29:47.908289",
+        "consumed_at": "2026-12-25 10:24:54.750327",
+        "order_id": "9f0f541c-1037-4359-ab45-92b8bc9c8178"
+      }
+    ]
+  },
+  "duration_ms": 11249.34,
+  "status": "PASS",
+  "reason": "Called place_order and created exactly 1 order in DB; cart cleared",
+  "tool_calls": 1,
+  "llm_latency_ms": 3341.59,
+  "tool_latency_ms": 19.15,
+  "usage": {
+    "input_tokens": 5523,
+    "output_tokens": 155,
+    "total_tokens": 5678
+  }
+}

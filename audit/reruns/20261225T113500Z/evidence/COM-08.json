@@ -1,0 +1,19 @@
+{
+  "test_id": "COM-08",
+  "category": "B_commerce",
+  "action": "GET /api/restaurants/R001/menu",
+  "preconditions": "R001 seeded",
+  "expected": "25 real dishes returned",
+  "actual": {
+    "total_dishes": 25
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 19.51,
+  "status": "PASS",
+  "reason": "R001 menu returned all 25 authentic dishes"
+}

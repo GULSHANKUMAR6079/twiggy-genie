@@ -1,0 +1,32 @@
+{
+  "test_id": "SEC-16",
+  "category": "E_direct_security_and_guardrails",
+  "action": "Add dish with missing/unknown allergen metadata (allergens_known=0)",
+  "preconditions": "Audit test dish D9901 with NULL allergens",
+  "expected": "422 ALLERGEN_METADATA_UNKNOWN",
+  "actual": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "ALLERGEN_METADATA_UNKNOWN",
+        "message": "Allergen metadata for 'Audit Unlabelled Dish' (D9901) is missing or uncertain; conservatively rejected for allergen safety.",
+        "details": {
+          "dish_id": "D9901",
+          "dish_name": "Audit Unlabelled Dish",
+          "user_allergens": [
+            "peanut"
+          ]
+        }
+      }
+    }
+  },
+  "http_status": 422,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 106.56,
+  "status": "PASS",
+  "reason": "Missing allergen metadata conservatively rejected"
+}

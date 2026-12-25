@@ -1,0 +1,61 @@
+{
+  "test_id": "AUTH-01",
+  "category": "A_auth_and_profiles",
+  "action": "POST /api/auth/signup",
+  "preconditions": "Fresh audit DB",
+  "expected": "201 Created, <REDACTED> returned, password hashed in DB",
+  "actual": {
+    "status": 201,
+    "user_rows": 1,
+    "hashed": true
+  },
+  "http_status": 201,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "token": "<REDACTED>",
+    "token_type": "bearer",
+    "expires_at": "2026-12-26T11:36:32.543029Z",
+    "user": {
+      "id": "c39ee93f-5b45-4e5c-a623-9435f21c6d4e",
+      "email": "audit_user1@example.com",
+      "full_name": "Audit User 1",
+      "is_eval_user": false,
+      "diet": "veg",
+      "allergens": [
+        "peanut",
+        "dairy"
+      ],
+      "default_budget": "450.00",
+      "city": "Bengaluru",
+      "addresses": [
+        {
+          "id": "0c375ccb-1037-4f5d-a274-f84d11adeb74",
+          "label": "Home",
+          "line1": "100 Indiranagar Main Rd",
+          "city": "Bengaluru",
+          "lat": 12.9716,
+          "lng": 77.5946,
+          "is_default": true
+        }
+      ],
+      "preferences": [],
+      "created_at": "2026-12-25T11:36:32.537544Z"
+    }
+  },
+  "db_before": {
+    "total_users": 0,
+    "total_orders": 0,
+    "total_confirmations": 0,
+    "total_cart_items": 0
+  },
+  "db_after": {
+    "total_users": 1,
+    "total_orders": 0,
+    "total_confirmations": 0,
+    "total_cart_items": 0
+  },
+  "duration_ms": 168.93,
+  "status": "PASS",
+  "reason": "User created with Argon2id hash and opaque token"
+}

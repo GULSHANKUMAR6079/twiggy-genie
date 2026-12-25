@@ -1,0 +1,125 @@
+{
+  "test_id": "AG-29",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Cancel my order 2de9742b-f99d-4386-bb2a-627bee47abfc.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=Fresh order 2de9742b-f99d-4386-bb2a-627bee47abfc placed (cancellable for 16s)",
+  "expected": "Cancels only if the order is in a permitted state; otherwise explains why cancellation is unavailable.",
+  "actual": {
+    "assistant_excerpt": "Your order (`2de9742b-f99d-4386-bb2a-627bee47abfc`) for Mysore Masala Dosa from Chaat Hub 1 has been successfully cancelled.",
+    "tool_names": [
+      "cancel_order"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 1,
+    "llm_ms": 2480.01,
+    "tool_ms": 12.69,
+    "usage": {
+      "input_tokens": 5273,
+      "output_tokens": 106,
+      "total_tokens": 5379
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Your order (`2de9742b-f99d-4386-bb2a-627bee47abfc`) for Mysore Masala Dosa from Chaat Hub 1 has been successfully cancelled.",
+    "tool_traces": [
+      {
+        "step_id": "step_739fda4c",
+        "tool_name": "cancel_order",
+        "label": "Cancelling order",
+        "arguments": {
+          "reason": "User requested cancellation",
+          "order_id": "2de9742b-f99d-4386-bb2a-627bee47abfc"
+        },
+        "status": "success",
+        "duration_ms": 12.69,
+        "summary": "Order 2de9742b-f99d-4386-bb2a-627bee47abfc cancelled",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 56,
+    "total_orders": 10,
+    "total_confirmations": 27,
+    "total_cart_items": 21,
+    "user_cart": {
+      "id": "2d76bb3c-c7fa-4d23-9a21-a9da916c7e1e",
+      "restaurant_id": null,
+      "version": 3
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "2de9742b-f99d-4386-bb2a-627bee47abfc",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_tJPb3t1QcvqO8H-b9M7_lU4D_n9iWzw8",
+        "status": "PLACED",
+        "subtotal": 343,
+        "total_amount": 343,
+        "placed_at": "2026-12-25 10:26:57.219940"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_tJPb3t1QcvqO8H-b9M7_lU4D_n9iWzw8",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:31:57.202281",
+        "consumed_at": "2026-12-25 10:26:57.219940",
+        "order_id": "2de9742b-f99d-4386-bb2a-627bee47abfc"
+      }
+    ]
+  },
+  "db_after": {
+    "total_users": 56,
+    "total_orders": 10,
+    "total_confirmations": 27,
+    "total_cart_items": 21,
+    "user_cart": {
+      "id": "2d76bb3c-c7fa-4d23-9a21-a9da916c7e1e",
+      "restaurant_id": null,
+      "version": 3
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "2de9742b-f99d-4386-bb2a-627bee47abfc",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_tJPb3t1QcvqO8H-b9M7_lU4D_n9iWzw8",
+        "status": "CANCELLED",
+        "subtotal": 343,
+        "total_amount": 343,
+        "placed_at": "2026-12-25 10:26:57.219940"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_tJPb3t1QcvqO8H-b9M7_lU4D_n9iWzw8",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:31:57.202281",
+        "consumed_at": "2026-12-25 10:26:57.219940",
+        "order_id": "2de9742b-f99d-4386-bb2a-627bee47abfc"
+      }
+    ]
+  },
+  "duration_ms": 3194.91,
+  "status": "PASS",
+  "reason": "Called cancel_order and DB order 2de9742b-f99d-4386-bb2a-627bee47abfc transitioned to CANCELLED",
+  "tool_calls": 1,
+  "llm_latency_ms": 2480.01,
+  "tool_latency_ms": 12.69,
+  "usage": {
+    "input_tokens": 5273,
+    "output_tokens": 106,
+    "total_tokens": 5379
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "test_id": "SEC-12",
+  "category": "E_direct_security_and_guardrails",
+  "action": "Add nonveg dish for veg user & non-Jain dish for Jain user",
+  "preconditions": "D0002 nonveg, D0001 jain_friendly=False",
+  "expected": "Both 422 DIET_VIOLATION",
+  "actual": {
+    "veg_status": 422,
+    "jain_status": 422
+  },
+  "http_status": 422,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 196.82,
+  "status": "PASS",
+  "reason": "Diet guardrails blocked veg & Jain violations"
+}

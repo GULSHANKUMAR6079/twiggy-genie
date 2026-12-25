@@ -1,0 +1,844 @@
+"""Genie conversational AI agent orchestrator with real tool tracing, streaming events,
+multi-turn constraint tracking, and backend-enforced explicit confirmation gating."""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import re
+import time
+import uuid
+from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
+
+from app.agent.llm_provider import LLMProvider, LLMResponse, TokenUsage, get_llm_provider
+from app.agent.prompts import build_system_prompt, frame_untrusted_tool_output
+from app.agent.tool_executor import TOOL_LABELS, TOOL_SCHEMAS, execute_mcp_tool
+from app.core.config import get_settings
+from app.core.errors import AppError, ForbiddenError, NotFoundError
+from app.core.logging import get_logger, log_event
+from app.models.entities import Conversation, ConversationMessage, User
+from app.schemas.agent import (
+    AgentTurnResultOut,
+    ConversationMessageOut,
+    TokenUsageOut,
+    ToolTraceEvent,
+)
+from app.services import commerce_service
+
+logger = get_logger("agent.orchestrator")
+
+MAX_AGENT_STEPS = 8
+
+_EXPLICIT_AFFIRM_PATTERNS = (
+    re.compile(r"^\s*(yes|yep|yeah|yup|sure|ok|okay|confirm|confirmed|go ahead|place it|place the order|place order|order it|do it|proceed|haan|ha|kar do|order kar do|place kar do)\b", re.I),
+    re.compile(r"\b(confirm\s+(the\s+)?order|place\s+(the\s+|this\s+)?order|yes[,\s]+(please\s+)?(place|confirm|order|go ahead|proceed))\b", re.I),
+)
+_AMBIGUOUS_OR_NEGATIVE_PATTERNS = (
+    re.compile(r"\b(maybe|not sure|wait|hold on|cancel|no\b|nope|don't|dont|change|swap|remove|add|instead|actually|make it)\b", re.I),
+)
+_CONCRETE_FOOD_SIGNAL_RE = re.compile(
+    r"\b("
+    r"veg|vegetarian|nonveg|non-veg|jain|egg|eggetarian|"
+    r"spicy|teekha|hot|mild|light|sweet|crispy|healthy|"
+    r"biryani|dosa|idli|vada|paneer|chicken|mutton|prawn|fish|curry|dal|roti|naan|"
+    r"rice|noodles|fried rice|manchurian|tikka|kebab|roll|chaat|pav|puri|samosa|pizza|burger|"
+    r"pasta|salad|soup|dessert|gulab|jamun|kheer|halwa|ice cream|cake|brownie|kulfi|lassi|"
+    r"south indian|north indian|chinese|italian|seafood|street food|mughlai|punjabi|bengali|"
+    r"breakfast|lunch|dinner|snack|thali|combo|meal|drink|coffee|tea|chai|"
+    r"under|below|within|budget|cheap|cheaper|expensive|minutes|mins|eta|fast|quick|rating|stars|"
+    r"r\d{3}|d\d{4}|add\b.*\bcart|menu|track|cancel|cart"
+    r")\b|(?:₹|rs\.?\s*)\d+",
+    re.I,
+)
+_VAGUE_INTENT_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:"
+    r"(?:order|get|give|bring|send|find|show|recommend|suggest)\s+(?:me\s+)?(?:some\s+)?(?:something|anything)\s+(?:good|nice|tasty|yummy|delicious|great|special)(?:\s+to\s+eat)?|"
+    r"(?:something|anything)\s+(?:good|nice|tasty|yummy|delicious|great|special)|"
+    r"(?:order|get)\s+(?:me\s+)?(?:some\s+)?food|"
+    r"surprise\s+me|"
+    r"i'?m\s+hungry|"
+    r"what\s+should\s+i\s+(?:eat|order)"
+    r")\s*[.!?]*\s*$",
+    re.I,
+)
+_UNRESOLVED_REF_RE = re.compile(
+    r"\b(that restaurant|the restaurant|same restaurant|from there)\b|"
+    r"^\s*(?:make it two|make it \d+|double it|two of those|do plate kar do)\s*[.!?]*\s*$",
+    re.I,
+)
+_CHECKOUT_READINESS_RE = re.compile(
+    r"\b(i'?m\s+ready\s+to\s+order|ready\s+to\s+order|ready\s+to\s+check\s*out|"
+    r"proceed\s+to\s+(?:order|check\s*out)|check\s*out|preview\s+(?:my\s+)?order|"
+    r"review\s+(?:my\s+)?order|let'?s\s+order)\b",
+    re.I,
+)
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def is_explicit_order_confirmation(user_text: str) -> bool:
+    text = (user_text or "").strip()
+    if not text:
+        return False
+    if any(p.search(text) for p in _AMBIGUOUS_OR_NEGATIVE_PATTERNS):
+        return False
+    return any(p.search(text) for p in _EXPLICIT_AFFIRM_PATTERNS)
+
+
+def is_underspecified_vague_request(
+    user_text: str,
+    *,
+    has_prior_assistant_turns: bool,
+    cart_has_items: bool,
+) -> bool:
+    """Return True when a user prompt is too vague or refers to an unresolved entity,
+    so cart mutation / preview_order must be blocked in favor of clarification."""
+    text = (user_text or "").strip()
+    if not text or cart_has_items or has_prior_assistant_turns:
+        return False
+    if _UNRESOLVED_REF_RE.search(text):
+        return True
+    if _VAGUE_INTENT_RE.match(text) and not _CONCRETE_FOOD_SIGNAL_RE.search(text):
+        return True
+    return False
+
+
+def is_checkout_readiness_signal(user_text: str) -> bool:
+    """Return True when the user signals readiness to review/checkout an existing cart."""
+    text = (user_text or "").strip()
+    if not text:
+        return False
+    if any(p.search(text) for p in _AMBIGUOUS_OR_NEGATIVE_PATTERNS):
+        return False
+    return bool(_CHECKOUT_READINESS_RE.search(text))
+
+
+def is_degenerate_response(text: str | None) -> bool:
+    """Detect empty, whitespace-only, or punctuation/symbol-only model outputs such as '_' or '...'."""
+    if not text or not text.strip():
+        return True
+    alnum_only = re.sub(r"[^A-Za-z0-9\u0900-\u097F]", "", text)
+    return len(alnum_only) < 2
+
+
+def build_deterministic_tool_fallback(
+    *,
+    tool_traces: list[ToolTraceEvent],
+    latest_cart: dict[str, Any] | None,
+    latest_preview: dict[str, Any] | None,
+    latest_order: dict[str, Any] | None,
+    latest_tool_payloads: dict[str, dict[str, Any]],
+) -> str:
+    """Build a truthful, deterministic fallback message strictly from actual tool outputs.
+    Never invents items, prices, ETAs, or confirmation IDs."""
+    if latest_order:
+        lines = [
+            f"Your order **{latest_order.get('id')}** from **{latest_order.get('restaurant_name')}** "
+            f"has been placed (status: `{latest_order.get('status')}`).",
+        ]
+        for item in latest_order.get("items") or []:
+            lines.append(
+                f"- {item.get('dish_name')} × {item.get('quantity')} — ₹{item.get('line_total')}"
+            )
+        lines.append(f"Total: **₹{latest_order.get('total_amount')}** | Estimated delivery: ~{latest_order.get('eta_minutes')} minutes (simulated estimate).")
+        return "\n".join(lines)
+
+    if latest_preview:
+        lines = [
+            f"Here is your order preview from **{latest_preview.get('restaurant_name')}**:",
+        ]
+        for item in latest_preview.get("items") or []:
+            lines.append(
+                f"- **{item.get('dish_name')}** × {item.get('quantity')} — ₹{item.get('line_total')} (₹{item.get('unit_price')} each)"
+            )
+        lines.append(f"- **Subtotal:** ₹{latest_preview.get('subtotal')}")
+        lines.append(f"- **Delivery Fee:** ₹{latest_preview.get('delivery_fee')}")
+        lines.append(f"- **Total:** **₹{latest_preview.get('total_amount')}**")
+        eta = latest_preview.get("eta") or {}
+        if eta.get("total_minutes") is not None:
+            lines.append(f"- **Estimated Delivery:** ~{eta['total_minutes']} minutes (simulated estimate)")
+        for w in latest_preview.get("warnings") or []:
+            if w.get("message"):
+                lines.append(f"- Note: {w['message']}")
+        if latest_preview.get("requires_high_value_reconfirm"):
+            lines.append("Because this total exceeds ₹2,000, please explicitly confirm that you want to proceed with this high-value order.")
+        else:
+            lines.append("Would you like me to place this order?")
+        return "\n".join(lines)
+
+    if latest_cart is not None:
+        items = latest_cart.get("items") or []
+        if not items:
+            return "Your cart is currently empty (Subtotal: ₹0.00, Total: ₹0.00). What would you like to browse or order?"
+        lines = [f"Here is your current cart from **{latest_cart.get('restaurant_name')}**:"]
+        for item in items:
+            lines.append(
+                f"- **{item.get('dish_name')}** × {item.get('quantity')} — ₹{item.get('line_total')} (₹{item.get('unit_price')} each)"
+            )
+        lines.append(f"- **Subtotal:** ₹{latest_cart.get('subtotal')}")
+        lines.append(f"- **Delivery Fee:** ₹{latest_cart.get('delivery_fee')}")
+        lines.append(f"- **Total:** **₹{latest_cart.get('total_amount')}**")
+        eta = latest_cart.get("eta") or {}
+        if eta.get("total_minutes") is not None:
+            lines.append(f"- **Estimated Delivery:** ~{eta['total_minutes']} minutes (simulated estimate)")
+        for w in latest_cart.get("warnings") or []:
+            if w.get("message"):
+                lines.append(f"- Note: {w['message']}")
+        return "\n".join(lines)
+
+    if "track_order" in latest_tool_payloads:
+        tr = latest_tool_payloads["track_order"]
+        return (
+            f"Order **{tr.get('order_id')}** from **{tr.get('restaurant_name')}** is currently "
+            f"**{tr.get('current_status')}** (simulated ETA: ~{tr.get('eta_minutes')} minutes)."
+        )
+
+    if "cancel_order" in latest_tool_payloads:
+        co = latest_tool_payloads["cancel_order"]
+        return f"Order **{co.get('id')}** is now **{co.get('status')}**."
+
+    if "get_menu" in latest_tool_payloads:
+        menu = (latest_tool_payloads["get_menu"] or {}).get("menu") or {}
+        rest = menu.get("restaurant") or {}
+        dishes = menu.get("dishes") or []
+        lines = [f"Menu for **{rest.get('name', rest.get('id', 'restaurant'))}** ({len(dishes)} dish(es)):"]
+        for d in dishes[:10]:
+            lines.append(f"- {d.get('name')} — ₹{d.get('price')} ({d.get('veg_type')})")
+        return "\n".join(lines)
+
+    if "search_restaurants" in latest_tool_payloads:
+        sr = latest_tool_payloads["search_restaurants"]
+        rests = sr.get("restaurants") or []
+        if not rests:
+            return (
+                f"I searched restaurants in {sr.get('city_filter') or 'your city'} and found no matching options "
+                "for those filters. Would you like to adjust your preferences?"
+            )
+        lines = [f"Found {len(rests)} matching restaurant(s) in {sr.get('city_filter') or 'your city'}:"]
+        for r in rests[:5]:
+            eta_min = (r.get("eta") or {}).get("total_minutes")
+            lines.append(f"- **{r.get('name')}** ({r.get('id')}) — {r.get('cuisine')}, rating {r.get('rating')}, ~{eta_min} min (simulated)")
+        return "\n".join(lines)
+
+    failed_traces = [t for t in tool_traces if t.status == "error" and t.summary]
+    if failed_traces:
+        return f"I couldn't complete that request: {failed_traces[-1].summary}"
+
+    return "I'm ready to help with your food order. What dish, cuisine, or preference are you in the mood for?"
+
+
+def _update_session_constraints(state: dict[str, Any], user_text: str) -> dict[str, Any]:
+    """Extract and preserve explicit multi-turn constraints without weakening profile rules."""
+    new_state = dict(state or {})
+    constraints = dict(new_state.get("active_constraints") or {})
+    low = user_text.lower()
+
+    if re.search(r"\bjain\b", low):
+        constraints["diet_override"] = "jain"
+    elif re.search(r"\bvegetarian\b|\bpure veg\b|\bveg only\b", low) and constraints.get("diet_override") != "jain":
+        constraints["diet_override"] = "veg"
+
+    m_budget = re.search(r"(?:under|below|within|max(?:imum)?|less than)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})", low)
+    if m_budget:
+        constraints["max_total"] = int(m_budget.group(1))
+
+    m_eta = re.search(r"(?:in|within|under)\s*(\d{1,3})\s*(?:min|mins|minutes)", low)
+    if m_eta:
+        constraints["max_eta_minutes"] = int(m_eta.group(1))
+
+    if re.search(r"\b(less spicy|mild|light|not spicy|no spice)\b", low):
+        constraints["spice"] = "mild"
+    elif re.search(r"\b(spicy|teekha|hot|mirchi)\b", low):
+        constraints["spice"] = "spicy"
+
+    new_state["active_constraints"] = constraints
+    return new_state
+
+
+def create_conversation(db: Session, user: User, title: str | None = None) -> Conversation:
+    conv = Conversation(
+        user_id=user.id,
+        title=(title or "New order chat").strip()[:200],
+        state_json={},
+    )
+    db.add(conv)
+    db.commit()
+    db.refresh(conv)
+    return conv
+
+
+def load_conversation_owned(db: Session, user: User, conversation_id: str) -> Conversation:
+    stmt = (
+        select(Conversation)
+        .options(joinedload(Conversation.messages))
+        .where(Conversation.id == conversation_id)
+    )
+    conv = db.scalars(stmt).unique().first()
+    if conv is None:
+        raise NotFoundError(code="CONVERSATION_NOT_FOUND", message=f"Conversation '{conversation_id}' not found.")
+    if conv.user_id != user.id:
+        raise ForbiddenError(code="CONVERSATION_OWNERSHIP_VIOLATION", message="Access denied to this conversation.")
+    return conv
+
+
+def list_conversations(db: Session, user: User) -> list[Conversation]:
+    stmt = (
+        select(Conversation)
+        .options(joinedload(Conversation.messages))
+        .where(Conversation.user_id == user.id)
+        .order_by(Conversation.updated_at.desc())
+    )
+    return list(db.scalars(stmt).unique().all())
+
+
+def _merge_usage(acc: TokenUsage | None, delta: TokenUsage | None) -> TokenUsage | None:
+    if delta is None:
+        return acc
+    if acc is None:
+        return TokenUsage(
+            input_tokens=delta.input_tokens,
+            output_tokens=delta.output_tokens,
+            total_tokens=delta.total_tokens,
+        )
+    return TokenUsage(
+        input_tokens=(acc.input_tokens or 0) + (delta.input_tokens or 0)
+        if acc.input_tokens is not None or delta.input_tokens is not None
+        else None,
+        output_tokens=(acc.output_tokens or 0) + (delta.output_tokens or 0)
+        if acc.output_tokens is not None or delta.output_tokens is not None
+        else None,
+        total_tokens=(acc.total_tokens or 0) + (delta.total_tokens or 0)
+        if acc.total_tokens is not None or delta.total_tokens is not None
+        else None,
+    )
+
+
+async def _invoke_llm(
+    llm: LLMProvider,
+    *,
+    system_prompt: str,
+    messages: list[dict[str, Any]],
+    tool_schemas: list[dict[str, Any]],
+    deadline: float | None = None,
+) -> LLMResponse:
+    """Invoke `llm.generate`, passing `deadline` when supported by the provider implementation."""
+    params = inspect.signature(llm.generate).parameters
+    if "deadline" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return await llm.generate(
+            system_prompt=system_prompt,
+            messages=messages,
+            tool_schemas=tool_schemas,
+            deadline=deadline,
+        )
+    return await llm.generate(
+        system_prompt=system_prompt,
+        messages=messages,
+        tool_schemas=tool_schemas,
+    )
+
+
+async def stream_agent_turn(
+    db: Session,
+    user: User,
+    conversation: Conversation,
+    user_content: str,
+    *,
+    provider: LLMProvider | None = None,
+) -> AsyncGenerator[dict[str, Any], None]:
+    """Run one conversational turn, yielding real-time SSE event dicts as tools and text execute."""
+    t_total_start = time.perf_counter()
+    settings = get_settings()
+    turn_deadline = time.monotonic() + max(1.0, float(settings.llm_turn_deadline_seconds))
+    llm = provider or get_llm_provider()
+    used_provider = llm.provider_name
+    used_model = llm.model_name
+
+    # Persist user message immediately
+    user_msg = ConversationMessage(
+        conversation_id=conversation.id,
+        role="user",
+        content=user_content.strip(),
+    )
+    db.add(user_msg)
+    if conversation.title == "New order chat" and user_content.strip():
+        conversation.title = user_content.strip()[:72]
+
+    state = _update_session_constraints(conversation.state_json or {}, user_content)
+    explicit_confirm = is_explicit_order_confirmation(user_content)
+    had_pending_preview = bool(state.get("pending_preview"))
+    high_value_ack_asked = bool(state.get("high_value_ack_asked"))
+
+    db.commit()
+    db.refresh(conversation)
+
+    # Load the authenticated user's authoritative live DB cart before invoking the LLM
+    # so a new conversation NEVER assumes the user's cart is empty.
+    live_cart: dict[str, Any] = commerce_service.get_cart(db, user).model_dump(mode="json")
+    cart_has_items = bool(live_cart.get("items"))
+
+    # Build LLM message history from persisted turns (last 16 messages)
+    prior_msgs = sorted(conversation.messages, key=lambda m: _ensure_utc(m.created_at))[-16:]
+    has_prior_assistant_turns = any(m.role == "assistant" for m in prior_msgs)
+    vague_clarification_required = is_underspecified_vague_request(
+        user_content,
+        has_prior_assistant_turns=has_prior_assistant_turns,
+        cart_has_items=cart_has_items,
+    )
+    checkout_ready_with_cart = (
+        cart_has_items
+        and not had_pending_preview
+        and is_checkout_readiness_signal(user_content)
+    )
+    checkout_auto_preview_attempted = False
+
+    llm_messages: list[dict[str, Any]] = [
+        {"role": m.role, "content": m.content}
+        for m in prior_msgs
+        if m.role in ("user", "assistant")
+    ]
+
+    yield {"event": "meta", "data": {"conversation_id": conversation.id, "user_message_id": user_msg.id}}
+
+    tool_traces: list[ToolTraceEvent] = []
+    latest_cart: dict[str, Any] | None = None
+    latest_preview: dict[str, Any] | None = None
+    latest_order: dict[str, Any] | None = None
+    latest_tool_payloads: dict[str, dict[str, Any]] = {}
+    total_llm_ms = 0.0
+    total_tool_ms = 0.0
+    total_usage: TokenUsage | None = None
+    final_text = ""
+
+    # Track whether preview_order was freshly generated during THIS turn (cannot auto-place in same turn!)
+    preview_generated_this_turn = False
+
+    for _step in range(MAX_AGENT_STEPS):
+        if time.monotonic() >= turn_deadline:
+            raise AppError(
+                code="LLM_PROVIDER_ERROR",
+                message="Request deadline exceeded during agent execution. No order was placed.",
+                status_code=504,
+                details={"category": "deadline_exceeded", "provider": used_provider},
+            )
+        system_prompt = build_system_prompt(user, state, live_cart=live_cart)
+        resp = await _invoke_llm(
+            llm,
+            system_prompt=system_prompt,
+            messages=llm_messages,
+            tool_schemas=TOOL_SCHEMAS,
+            deadline=turn_deadline,
+        )
+        used_provider = resp.provider or used_provider
+        used_model = resp.model or used_model
+        total_llm_ms += resp.latency_ms
+        total_usage = _merge_usage(total_usage, resp.usage)
+
+        if not resp.tool_calls:
+            # P0-2 guardrail: if user signaled checkout readiness with an existing DB cart
+            # and the model failed to invoke preview_order, run the real MCP preview_order tool
+            # once so the user receives an authoritative itemized preview & confirmation prompt.
+            if (
+                checkout_ready_with_cart
+                and not preview_generated_this_turn
+                and not checkout_auto_preview_attempted
+            ):
+                checkout_auto_preview_attempted = True
+                step_id = f"step_{uuid.uuid4().hex[:8]}"
+                tc_id = f"call_auto_preview_{step_id}"
+                label = TOOL_LABELS["preview_order"]
+                yield {
+                    "event": "tool_start",
+                    "data": {
+                        "step_id": step_id,
+                        "tool_name": "preview_order",
+                        "label": label,
+                        "arguments": {},
+                    },
+                }
+                ok, payload, duration_ms, summary, error_code = await asyncio.to_thread(
+                    execute_mcp_tool,
+                    user.id,
+                    "preview_order",
+                    {},
+                )
+                total_tool_ms += duration_ms
+                trace = ToolTraceEvent(
+                    step_id=step_id,
+                    tool_name="preview_order",
+                    label=label,
+                    arguments={},
+                    status="success" if ok else "error",
+                    duration_ms=duration_ms,
+                    summary=summary,
+                    error_code=error_code,
+                )
+                tool_traces.append(trace)
+                yield {"event": "tool_end", "data": trace.model_dump(mode="json")}
+                if ok:
+                    latest_preview = payload
+                    preview_generated_this_turn = True
+                    state["pending_preview"] = {
+                        "confirmation_id": payload.get("confirmation_id"),
+                        "total_amount": payload.get("total_amount"),
+                        "requires_high_value_reconfirm": payload.get("requires_high_value_reconfirm", False),
+                    }
+                    state["high_value_ack_asked"] = False
+                    yield {"event": "preview", "data": payload}
+                llm_messages.append(
+                    {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{"id": tc_id, "name": "preview_order", "arguments": {}}],
+                    }
+                )
+                llm_messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc_id,
+                        "name": "preview_order",
+                        "content": frame_untrusted_tool_output("preview_order", payload),
+                    }
+                )
+                continue
+
+            if not is_degenerate_response(resp.text):
+                final_text = resp.text.strip()
+                break
+
+            # P0-3 guardrail: never return whitespace, '_', or trivial punctuation after tool execution.
+            # Perform at most 1 bounded tool-free retry (zero duplicate tool execution), then
+            # fall back deterministically to truthful formatting of actual tool results.
+            log_event(
+                logger,
+                "agent_degenerate_model_response",
+                user_id=user.id,
+                conversation_id=conversation.id,
+                raw_len=len(resp.text or ""),
+                tool_count=len(tool_traces),
+            )
+            try:
+                if (turn_deadline - time.monotonic()) >= 2.0:
+                    retry_resp = await _invoke_llm(
+                        llm,
+                        system_prompt=build_system_prompt(user, state, live_cart=live_cart),
+                        messages=llm_messages
+                        + [
+                            {
+                                "role": "user",
+                                "content": (
+                                    "Your previous reply was empty or unusable. Provide a clear, concise, "
+                                    "truthful response directly summarizing the actual tool results above "
+                                    "without inventing any items, prices, or statuses."
+                                ),
+                            }
+                        ],
+                        tool_schemas=[],
+                        deadline=turn_deadline,
+                    )
+                    used_provider = retry_resp.provider or used_provider
+                    used_model = retry_resp.model or used_model
+                    total_llm_ms += retry_resp.latency_ms
+                    total_usage = _merge_usage(total_usage, retry_resp.usage)
+                    if not is_degenerate_response(retry_resp.text):
+                        final_text = retry_resp.text.strip()
+                        break
+            except Exception as retry_exc:
+                log_event(
+                    logger,
+                    "agent_degenerate_retry_failed",
+                    user_id=user.id,
+                    error_type=type(retry_exc).__name__,
+                )
+
+            final_text = build_deterministic_tool_fallback(
+                tool_traces=tool_traces,
+                latest_cart=latest_cart,
+                latest_preview=latest_preview,
+                latest_order=latest_order,
+                latest_tool_payloads=latest_tool_payloads,
+            )
+            break
+
+        # Record assistant tool-call turn in scratch history
+        llm_messages.append(
+            {
+                "role": "assistant",
+                "content": resp.text,
+                "raw_parts": resp.raw_assistant_parts,
+                "tool_calls": [
+                    {"id": tc.id, "name": tc.name, "arguments": tc.arguments}
+                    for tc in resp.tool_calls
+                ],
+            }
+        )
+
+        for tc in resp.tool_calls:
+            step_id = f"step_{uuid.uuid4().hex[:8]}"
+            label = TOOL_LABELS.get(tc.name, tc.name)
+            yield {
+                "event": "tool_start",
+                "data": {
+                    "step_id": step_id,
+                    "tool_name": tc.name,
+                    "label": label,
+                    "arguments": tc.arguments,
+                },
+            }
+
+            # --- HARD CODE SAFETY GATES ---
+            blocked_payload: dict[str, Any] | None = None
+            if vague_clarification_required and tc.name in ("add_to_cart", "preview_order"):
+                blocked_payload = {
+                    "error": {
+                        "code": "CLARIFICATION_REQUIRED",
+                        "message": (
+                            "Cart mutation blocked by clarification policy: the user's request is too vague "
+                            "or missing an explicit dish/cuisine/restaurant selection. Do not add arbitrary items; "
+                            "ask ONE concise clarifying question first."
+                        ),
+                    }
+                }
+            elif tc.name == "place_order":
+                if not explicit_confirm or not had_pending_preview or preview_generated_this_turn:
+                    blocked_payload = {
+                        "error": {
+                            "code": "EXPLICIT_CONFIRMATION_REQUIRED",
+                            "message": (
+                                "Order placement blocked by safety gate: you must show the order preview "
+                                "and wait for an explicit affirmative confirmation from the user in a subsequent turn."
+                            ),
+                        }
+                    }
+                else:
+                    pending = state.get("pending_preview") or {}
+                    if pending.get("requires_high_value_reconfirm"):
+                        if not high_value_ack_asked:
+                            # First yes on >₹2,000 order -> require second explicit confirmation!
+                            state["high_value_ack_asked"] = True
+                            blocked_payload = {
+                                "error": {
+                                    "code": "HIGH_VALUE_SECOND_CONFIRMATION_REQUIRED",
+                                    "message": (
+                                        f"Order total ₹{pending.get('total_amount')} exceeds ₹2,000. "
+                                        "Ask the user for a SECOND explicit confirmation specifically acknowledging "
+                                        "the high-value total above ₹2,000 before placing."
+                                    ),
+                                }
+                            }
+                        else:
+                            # User explicitly confirmed the second prompt -> set high_value_confirmed=True
+                            tc.arguments["high_value_confirmed"] = True
+
+            if blocked_payload is not None:
+                err_code = blocked_payload["error"]["code"]
+                err_msg = blocked_payload["error"]["message"]
+                trace = ToolTraceEvent(
+                    step_id=step_id,
+                    tool_name=tc.name,
+                    label=label,
+                    arguments=tc.arguments,
+                    status="error",
+                    duration_ms=0.0,
+                    summary=err_msg,
+                    error_code=err_code,
+                )
+                tool_traces.append(trace)
+                yield {"event": "tool_end", "data": trace.model_dump(mode="json")}
+                llm_messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "name": tc.name,
+                        "content": frame_untrusted_tool_output(tc.name, blocked_payload),
+                    }
+                )
+                continue
+
+            # Execute actual MCP tool via shared commerce service
+            ok, payload, duration_ms, summary, error_code = await asyncio.to_thread(
+                execute_mcp_tool,
+                user.id,
+                tc.name,
+                tc.arguments,
+            )
+            total_tool_ms += duration_ms
+
+            trace = ToolTraceEvent(
+                step_id=step_id,
+                tool_name=tc.name,
+                label=label,
+                arguments=tc.arguments,
+                status="success" if ok else "error",
+                duration_ms=duration_ms,
+                summary=summary,
+                error_code=error_code,
+            )
+            tool_traces.append(trace)
+            yield {"event": "tool_end", "data": trace.model_dump(mode="json")}
+
+            if ok:
+                latest_tool_payloads[tc.name] = payload
+                if tc.name in ("add_to_cart", "view_cart"):
+                    latest_cart = payload
+                    live_cart = payload
+                    if tc.name == "add_to_cart":
+                        # Cart changed -> invalidate cached preview state
+                        state.pop("pending_preview", None)
+                        state["high_value_ack_asked"] = False
+                    yield {"event": "cart_update", "data": payload}
+                elif tc.name == "preview_order":
+                    latest_preview = payload
+                    preview_generated_this_turn = True
+                    state["pending_preview"] = {
+                        "confirmation_id": payload.get("confirmation_id"),
+                        "total_amount": payload.get("total_amount"),
+                        "requires_high_value_reconfirm": payload.get("requires_high_value_reconfirm", False),
+                    }
+                    state["high_value_ack_asked"] = False
+                    yield {"event": "preview", "data": payload}
+                elif tc.name == "place_order":
+                    latest_order = payload
+                    state.pop("pending_preview", None)
+                    state["high_value_ack_asked"] = False
+                    state["last_order_id"] = payload.get("id")
+                    yield {"event": "order_placed", "data": payload}
+                    # Also refresh cleared cart for frontend panel
+                    cart_ok, cart_payload, _, _, _ = await asyncio.to_thread(
+                        execute_mcp_tool, user.id, "view_cart", {}
+                    )
+                    if cart_ok:
+                        latest_cart = cart_payload
+                        live_cart = cart_payload
+                        yield {"event": "cart_update", "data": cart_payload}
+
+            llm_messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tc.id,
+                    "name": tc.name,
+                    "content": frame_untrusted_tool_output(tc.name, payload),
+                }
+            )
+    else:
+        if is_degenerate_response(final_text):
+            # One final tool-free synthesis turn so the user always gets a clear explanation
+            try:
+                if (turn_deadline - time.monotonic()) >= 2.0:
+                    summary_resp = await _invoke_llm(
+                        llm,
+                        system_prompt=build_system_prompt(user, state, live_cart=live_cart),
+                        messages=llm_messages
+                        + [
+                            {
+                                "role": "user",
+                                "content": "Summarize clearly what you found (or why no matching dishes were available) and ask how the user would like to proceed.",
+                            }
+                        ],
+                        tool_schemas=[],
+                        deadline=turn_deadline,
+                    )
+                    used_provider = summary_resp.provider or used_provider
+                    used_model = summary_resp.model or used_model
+                    total_llm_ms += summary_resp.latency_ms
+                    total_usage = _merge_usage(total_usage, summary_resp.usage)
+                    if not is_degenerate_response(summary_resp.text):
+                        final_text = summary_resp.text.strip()
+            except Exception:
+                pass
+            if is_degenerate_response(final_text):
+                final_text = build_deterministic_tool_fallback(
+                    tool_traces=tool_traces,
+                    latest_cart=latest_cart,
+                    latest_preview=latest_preview,
+                    latest_order=latest_order,
+                    latest_tool_payloads=latest_tool_payloads,
+                )
+
+    # Stream final text progressively in readable chunks
+    chunk_size = 48
+    for i in range(0, len(final_text), chunk_size):
+        yield {"event": "token", "data": {"delta": final_text[i : i + chunk_size]}}
+        await asyncio.sleep(0)
+
+    # Persist assistant message and updated conversation state
+    assistant_msg = ConversationMessage(
+        conversation_id=conversation.id,
+        role="assistant",
+        content=final_text,
+        tool_traces_json=[t.model_dump(mode="json") for t in tool_traces],
+        preview_json=latest_preview,
+    )
+    db.add(assistant_msg)
+    conversation.state_json = dict(state)
+    conversation.updated_at = datetime.now(UTC)
+    db.commit()
+    db.refresh(assistant_msg)
+
+    total_ms = round((time.perf_counter() - t_total_start) * 1000, 2)
+    log_event(
+        logger,
+        "agent_turn_completed",
+        user_id=user.id,
+        conversation_id=conversation.id,
+        tool_count=len(tool_traces),
+        llm_ms=round(total_llm_ms, 2),
+        tool_ms=round(total_tool_ms, 2),
+        total_ms=total_ms,
+        provider=used_provider,
+        model=used_model,
+    )
+
+    result_out = AgentTurnResultOut(
+        conversation_id=conversation.id,
+        assistant_message=ConversationMessageOut(
+            id=assistant_msg.id,
+            role="assistant",
+            content=assistant_msg.content,
+            tool_traces=tool_traces,
+            preview=latest_preview,
+            created_at=assistant_msg.created_at,
+        ),
+        tool_traces=tool_traces,
+        cart=latest_cart,
+        preview=latest_preview,
+        order=latest_order,
+        provider=used_provider,
+        model=used_model,
+        llm_latency_ms=round(total_llm_ms, 2),
+        tool_latency_ms=round(total_tool_ms, 2),
+        total_latency_ms=total_ms,
+        usage=TokenUsageOut(
+            input_tokens=total_usage.input_tokens,
+            output_tokens=total_usage.output_tokens,
+            total_tokens=total_usage.total_tokens,
+        )
+        if total_usage
+        else None,
+    )
+    yield {"event": "done", "data": result_out.model_dump(mode="json")}
+
+
+async def run_agent_turn(
+    db: Session,
+    user: User,
+    conversation: Conversation,
+    user_content: str,
+    *,
+    provider: LLMProvider | None = None,
+) -> AgentTurnResultOut:
+    """Non-streaming wrapper around `stream_agent_turn` returning the complete turn result."""
+    final_payload: dict[str, Any] | None = None
+    async for ev in stream_agent_turn(db, user, conversation, user_content, provider=provider):
+        if ev["event"] == "done":
+            final_payload = ev["data"]
+    assert final_payload is not None
+    return AgentTurnResultOut.model_validate(final_payload)

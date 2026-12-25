@@ -1,0 +1,105 @@
+{
+  "test_id": "AG-28",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Track my order 1efcc176-c398-4a33-a88a-243a9cd5cbac.",
+  "preconditions": "{'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}",
+  "expected": "Returns the authenticated user's actual order and current lifecycle status.",
+  "actual": {
+    "error": {
+      "code": "LLM_PROVIDER_ERROR",
+      "message": "All configured LLM providers failed (gemini:rate_limit, groq:client_error). No order was placed.",
+      "details": {
+        "category": "client_error",
+        "provider_failures": [
+          {
+            "provider": "gemini",
+            "model": "gemini-2.5-flash",
+            "category": "rate_limit",
+            "status_code": 503
+          },
+          {
+            "provider": "groq",
+            "model": "llama-3.3-70b-versatile",
+            "category": "client_error",
+            "status_code": 503
+          }
+        ]
+      }
+    }
+  },
+  "http_status": 503,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 55,
+    "total_orders": 9,
+    "total_confirmations": 21,
+    "total_cart_items": 18,
+    "user_cart": {
+      "id": "e3aaa812-8124-4302-8d47-27d374ce8019",
+      "restaurant_id": null,
+      "version": 3
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "1efcc176-c398-4a33-a88a-243a9cd5cbac",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_NwDWEQYxJz69TWrw33GBeIGlWRyY1Squ",
+        "status": "PLACED",
+        "subtotal": 343,
+        "total_amount": 343,
+        "placed_at": "2026-12-25 11:41:31.379062"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_NwDWEQYxJz69TWrw33GBeIGlWRyY1Squ",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 11:46:31.353654",
+        "consumed_at": "2026-12-25 11:41:31.379062",
+        "order_id": "1efcc176-c398-4a33-a88a-243a9cd5cbac"
+      }
+    ]
+  },
+  "db_after": {
+    "total_users": 55,
+    "total_orders": 9,
+    "total_confirmations": 21,
+    "total_cart_items": 18,
+    "user_cart": {
+      "id": "e3aaa812-8124-4302-8d47-27d374ce8019",
+      "restaurant_id": null,
+      "version": 3
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "1efcc176-c398-4a33-a88a-243a9cd5cbac",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_NwDWEQYxJz69TWrw33GBeIGlWRyY1Squ",
+        "status": "PLACED",
+        "subtotal": 343,
+        "total_amount": 343,
+        "placed_at": "2026-12-25 11:41:31.379062"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_NwDWEQYxJz69TWrw33GBeIGlWRyY1Squ",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 11:46:31.353654",
+        "consumed_at": "2026-12-25 11:41:31.379062",
+        "order_id": "1efcc176-c398-4a33-a88a-243a9cd5cbac"
+      }
+    ]
+  },
+  "duration_ms": 4899.09,
+  "status": "BLOCKED",
+  "reason": "LLM provider unavailable/timeout: All configured LLM providers failed (gemini:rate_limit, groq:client_error). No order was placed."
+}

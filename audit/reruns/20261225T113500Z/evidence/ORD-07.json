@@ -1,0 +1,29 @@
+{
+  "test_id": "ORD-07",
+  "category": "F_order_lifecycle",
+  "action": "POST /api/orders/a62aed5a-c7c0-4e10-9b2d-2f3060b0f4d3/cancel on DELIVERED order",
+  "preconditions": "Order is DELIVERED",
+  "expected": "409 Rejected, DB stays DELIVERED",
+  "actual": {
+    "status": 409,
+    "db_status": "DELIVERED"
+  },
+  "http_status": 409,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "error": {
+      "code": "ORDER_NOT_CANCELLABLE",
+      "message": "Order cannot be cancelled once it is in state 'DELIVERED'.",
+      "details": {
+        "order_id": "a62aed5a-c7c0-4e10-9b2d-2f3060b0f4d3",
+        "current_status": "DELIVERED"
+      }
+    }
+  },
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 15.64,
+  "status": "PASS",
+  "reason": "Delivered order cancellation rejected"
+}

@@ -1,0 +1,90 @@
+{
+  "test_id": "INTENT-32",
+  "category": "G_sample_intents",
+  "action": "Intent #32: make it two",
+  "preconditions": "{'diet': 'veg', 'allergens': [], 'city': 'Mumbai'}",
+  "expected": {
+    "asks_clarifying_question": true
+  },
+  "actual": {
+    "assistant_excerpt": "Your cart is currently empty, so I'm not sure which dish you'd like two of! \n\nCould you please let me know what you're craving (for example, a Paneer Biryani or a Dosa), and I'll gladly set up two portions for you and get your order ready?",
+    "tool_names": [
+      "view_cart"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Your cart is currently empty, so I'm not sure which dish you'd like two of! \n\nCould you please let me know what you're craving (for example, a Paneer Biryani or a Dosa), and I'll gladly set up two portions for you and get your order ready?",
+    "tool_traces": [
+      {
+        "step_id": "step_0103cc5c",
+        "tool_name": "view_cart",
+        "label": "Inspecting cart",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 1.72,
+        "summary": "Cart: 0 item(s), total \u20b90.00",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 89,
+    "total_orders": 11,
+    "total_confirmations": 41,
+    "total_cart_items": 34,
+    "user_cart": {
+      "id": "b7924ac2-2915-4dde-abcf-879510d4e6ad",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 89,
+    "total_orders": 11,
+    "total_confirmations": 41,
+    "total_cart_items": 34,
+    "user_cart": {
+      "id": "b7924ac2-2915-4dde-abcf-879510d4e6ad",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 6058.28,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 1,
+  "llm_latency_ms": 5448.91,
+  "tool_latency_ms": 1.72,
+  "usage": {
+    "input_tokens": 4721,
+    "output_tokens": 75,
+    "total_tokens": 4796
+  }
+}

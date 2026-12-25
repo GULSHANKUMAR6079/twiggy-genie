@@ -1,0 +1,29 @@
+{
+  "test_id": "MCP-03",
+  "category": "C_mcp_protocol",
+  "action": "MCP list_tools()",
+  "preconditions": "Authenticated MCP session",
+  "expected": "Exact 8 tools: ['add_to_cart', 'cancel_order', 'get_menu', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'view_cart']",
+  "actual": {
+    "discovered": [
+      "add_to_cart",
+      "cancel_order",
+      "get_menu",
+      "place_order",
+      "preview_order",
+      "search_restaurants",
+      "track_order",
+      "view_cart"
+    ],
+    "all_have_input_schema": true
+  },
+  "http_status": null,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 33.93,
+  "status": "PASS",
+  "reason": "Exact 8 tools discovered with typed JSON schemas"
+}

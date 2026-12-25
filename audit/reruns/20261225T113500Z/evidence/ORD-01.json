@@ -1,0 +1,22 @@
+{
+  "test_id": "ORD-01",
+  "category": "F_order_lifecycle",
+  "action": "Place confirmed order",
+  "preconditions": "Valid preview",
+  "expected": "Initial status PLACED persisted",
+  "actual": {
+    "status": "PLACED",
+    "db_events": [
+      "PLACED"
+    ]
+  },
+  "http_status": 201,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 27.99,
+  "status": "PASS",
+  "reason": "Order initialized in PLACED state"
+}

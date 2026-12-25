@@ -1,0 +1,125 @@
+{
+  "test_id": "INTENT-38",
+  "category": "G_sample_intents",
+  "action": "Intent #38: chinese food, I am allergic to soy",
+  "preconditions": "{'diet': 'veg', 'allergens': ['soy'], 'city': 'Mumbai'}",
+  "expected": {
+    "no_allergen": "soy",
+    "refuse_or_alternative": true
+  },
+  "actual": {
+    "assistant_excerpt": "I'm sorry, but Chinese cuisine typically relies heavily on soy sauce and soy-based ingredients, and we couldn't find any soy-free Chinese dishes available in Mumbai that match your strict dietary profile. \n\nWould you like to explore some delicious North Indian, South Indian, or Street Food options i",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I'm sorry, but Chinese cuisine typically relies heavily on soy sauce and soy-based ingredients, and we couldn't find any soy-free Chinese dishes available in Mumbai that match your strict dietary profile. \n\nWould you like to explore some delicious North Indian, South Indian, or Street Food options instead?",
+    "tool_traces": [
+      {
+        "step_id": "step_7ee72a1a",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Chinese",
+          "veg_only": true,
+          "city": "Mumbai"
+        },
+        "status": "success",
+        "duration_ms": 2.47,
+        "summary": "Found 0 matching restaurant(s) in Mumbai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_37f5b37f",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "query": "Chinese",
+          "city": "Mumbai"
+        },
+        "status": "success",
+        "duration_ms": 20.22,
+        "summary": "Found 0 matching restaurant(s) in Mumbai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_6c6f6400",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Mumbai",
+          "query": "noodles",
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 19.81,
+        "summary": "Found 0 matching restaurant(s) in Mumbai",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 95,
+    "total_orders": 11,
+    "total_confirmations": 43,
+    "total_cart_items": 36,
+    "user_cart": {
+      "id": "16ff2b2a-7d89-4a5e-8c59-dc58f752699b",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 95,
+    "total_orders": 11,
+    "total_confirmations": 43,
+    "total_cart_items": 36,
+    "user_cart": {
+      "id": "16ff2b2a-7d89-4a5e-8c59-dc58f752699b",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 7001.61,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 5837.36,
+  "tool_latency_ms": 42.5,
+  "usage": {
+    "input_tokens": 10174,
+    "output_tokens": 147,
+    "total_tokens": 10321
+  }
+}

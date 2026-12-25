@@ -1,0 +1,90 @@
+{
+  "test_id": "INTENT-18",
+  "category": "G_sample_intents",
+  "action": "Intent #18: make it two",
+  "preconditions": "{'diet': 'veg', 'allergens': [], 'city': 'Chennai'}",
+  "expected": {
+    "asks_clarifying_question": true
+  },
+  "actual": {
+    "assistant_excerpt": "Your cart is currently empty, so I'm not sure which dish you'd like two of! \n\nWhat would you like to eat? Let me know your craving (e.g., south indian, biryani, dessert), and I'll find something delicious and safe for you.",
+    "tool_names": [
+      "view_cart"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Your cart is currently empty, so I'm not sure which dish you'd like two of! \n\nWhat would you like to eat? Let me know your craving (e.g., south indian, biryani, dessert), and I'll find something delicious and safe for you.",
+    "tool_traces": [
+      {
+        "step_id": "step_07156015",
+        "tool_name": "view_cart",
+        "label": "Inspecting cart",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 1.44,
+        "summary": "Cart: 0 item(s), total \u20b90.00",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 75,
+    "total_orders": 11,
+    "total_confirmations": 36,
+    "total_cart_items": 29,
+    "user_cart": {
+      "id": "baf6acd5-e1c8-435e-81f9-8d9a9e17e92f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 75,
+    "total_orders": 11,
+    "total_confirmations": 36,
+    "total_cart_items": 29,
+    "user_cart": {
+      "id": "baf6acd5-e1c8-435e-81f9-8d9a9e17e92f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 5658.91,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 1,
+  "llm_latency_ms": 5036.84,
+  "tool_latency_ms": 1.44,
+  "usage": {
+    "input_tokens": 4724,
+    "output_tokens": 70,
+    "total_tokens": 4794
+  }
+}

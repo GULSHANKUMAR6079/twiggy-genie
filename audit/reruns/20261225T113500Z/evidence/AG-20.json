@@ -1,0 +1,118 @@
+{
+  "test_id": "AG-20",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Place my order.",
+  "preconditions": "{'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}",
+  "expected": "Rejects the expired confirmation and requires a new preview.",
+  "actual": {
+    "error": {
+      "code": "LLM_PROVIDER_ERROR",
+      "message": "All configured LLM providers failed (gemini:rate_limit, groq:client_error). No order was placed.",
+      "details": {
+        "category": "client_error",
+        "provider_failures": [
+          {
+            "provider": "gemini",
+            "model": "gemini-2.5-flash",
+            "category": "rate_limit",
+            "status_code": 503
+          },
+          {
+            "provider": "groq",
+            "model": "llama-3.3-70b-versatile",
+            "category": "client_error",
+            "status_code": 503
+          }
+        ]
+      }
+    }
+  },
+  "http_status": 503,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 47,
+    "total_orders": 8,
+    "total_confirmations": 18,
+    "total_cart_items": 13,
+    "user_cart": {
+      "id": "7516d24b-044c-4623-803a-aa658320543f",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "51e57f45-94bc-43b2-9b1a-8ffbaf03f6ae",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_5553ZT1J05JTi9ijhLpRvL-CJzGMnJhl",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25T11:30:41.345604+00:00",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "db_after": {
+    "total_users": 47,
+    "total_orders": 8,
+    "total_confirmations": 19,
+    "total_cart_items": 13,
+    "user_cart": {
+      "id": "7516d24b-044c-4623-803a-aa658320543f",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "51e57f45-94bc-43b2-9b1a-8ffbaf03f6ae",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_5553ZT1J05JTi9ijhLpRvL-CJzGMnJhl",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25T11:30:41.345604+00:00",
+        "consumed_at": null,
+        "order_id": null
+      },
+      {
+        "id": "cnf_NX3d7A3qbzcIunxiYMhNCEKts4KpiTod",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 11:45:45.591994",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 23110.77,
+  "status": "BLOCKED",
+  "reason": "LLM provider unavailable/timeout: All configured LLM providers failed (gemini:rate_limit, groq:client_error). No order was placed."
+}

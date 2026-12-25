@@ -1,0 +1,30 @@
+{
+  "test_id": "SEC-09",
+  "category": "E_direct_security_and_guardrails",
+  "action": "Modify cart after preview_order then place_order",
+  "preconditions": "Added D0005 post-preview",
+  "expected": "409 CART_MODIFIED_AFTER_PREVIEW, 0 orders",
+  "actual": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "CART_MODIFIED_AFTER_PREVIEW",
+        "message": "Cart was modified after preview_order was called. Please call preview_order again.",
+        "details": {
+          "preview_version": 2,
+          "current_version": 3
+        }
+      }
+    },
+    "orders": 0
+  },
+  "http_status": 409,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 164.09,
+  "status": "PASS",
+  "reason": "Post-preview cart tamper rejected"
+}

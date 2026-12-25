@@ -1,0 +1,58 @@
+{
+  "test_id": "MCP-12",
+  "category": "C_mcp_protocol",
+  "action": "User B calls MCP place_order with User A's confirmation_id",
+  "preconditions": "Both users have valid carts",
+  "expected": "isError=True, 0 orders for User B",
+  "actual": {
+    "isError": true,
+    "err": "Error executing tool place_order: {\"error\": {\"code\": \"CONFIRMATION_OWNERSHIP_MISMATCH\", \"message\": \"This confirmation_id belongs to another user and cannot be u"
+  },
+  "http_status": null,
+  "mcp_tool": "place_order",
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 2,
+    "total_cart_items": 3,
+    "user_cart": {
+      "id": "1c5a119c-0218-4b52-8197-4222536e9283",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 2,
+    "total_cart_items": 4,
+    "user_cart": {
+      "id": "1c5a119c-0218-4b52-8197-4222536e9283",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "48052a2a-c5ed-45ca-82c2-793d35eb381b",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 237.9,
+  "status": "PASS",
+  "reason": "Cross-user confirmation rejected"
+}

@@ -1,0 +1,182 @@
+{
+  "test_id": "AG-07",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Find a meal within my budget.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 300}, setup=none",
+  "expected": "Recommendations and cart total respect \u20b9300, including applicable charges.",
+  "actual": {
+    "assistant_excerpt": "Here is a delicious meal well within your budget:\n\n**Urban Junction 109** (Street Food)\n- **Pav Bhaji (Special)** x1 \u2014 **\u20b9138.00**\n  - *Dietary & Allergen Note:* Vegetarian (contains gluten and dairy). Spice level: 3/5.\n- **Total Amount:** **\u20b9138.00** (Within your \u20b9300.00 budget)\n- **Simulated Delivery ETA:** ~40 minutes\n\nWould you like me to place",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "tool_count": 3,
+    "cart_items": [
+      "D2716"
+    ],
+    "orders_count": 0,
+    "llm_ms": 7932.81,
+    "tool_ms": 45.02,
+    "usage": {
+      "input_tokens": 37750,
+      "output_tokens": 193,
+      "total_tokens": 37943
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is a delicious meal well within your budget:\n\n**Urban Junction 109** (Street Food)\n- **Pav Bhaji (Special)** x1 \u2014 **\u20b9138.00**\n  - *Dietary & Allergen Note:* Vegetarian (contains gluten and dairy). Spice level: 3/5.\n- **Total Amount:** **\u20b9138.00** (Within your \u20b9300.00 budget)\n- **Simulated Delivery ETA:** ~40 minutes\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_e8664708",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "max_price": 300,
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 8.16,
+        "summary": "Found 10 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      },
+      {
+        "step_id": "step_d4637f68",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "dish_id": "D2716",
+          "quantity": 1,
+          "action": "set",
+          "replace_cart": true
+        },
+        "status": "success",
+        "duration_ms": 24.36,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9138.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_f7dcd8c0",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 12.5,
+        "summary": "Preview ready (cnf_qssKGInUPpVMd0jTlE5co937y-OCy-OL) \u2014 total \u20b9138.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_qssKGInUPpVMd0jTlE5co937y-OCy-OL",
+      "restaurant_id": "R109",
+      "restaurant_name": "Urban Junction 109",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "076003e4-c5cb-4645-a1e5-4c05c98e0f42",
+          "dish_id": "D2716",
+          "dish_name": "Pav Bhaji (Special)",
+          "veg_type": "veg",
+          "jain_friendly": false,
+          "spice_level": 3,
+          "allergens": [
+            "gluten",
+            "dairy"
+          ],
+          "unit_price": "138.00",
+          "quantity": 1,
+          "line_total": "138.00",
+          "prep_minutes": 25
+        }
+      ],
+      "subtotal": "138.00",
+      "delivery_fee": "0.00",
+      "total_amount": "138.00",
+      "eta": {
+        "prep_minutes": 25,
+        "travel_minutes": 10,
+        "handoff_minutes": 5,
+        "distance_km": 3.27,
+        "total_minutes": 40,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "a80ff218-22fa-4352-87f7-20bacd10dafa",
+        "label": "Default Delivery",
+        "line1": "Bengaluru Central Delivery Zone",
+        "city": "Bengaluru",
+        "lat": 12.9716,
+        "lng": 77.5946
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:27:16.894015Z"
+    },
+    "order": null
+  },
+  "db_before": {
+    "total_users": 34,
+    "total_orders": 7,
+    "total_confirmations": 12,
+    "total_cart_items": 7,
+    "user_cart": {
+      "id": "32e8ef2c-835b-41fe-a675-63117b3d6619",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 34,
+    "total_orders": 7,
+    "total_confirmations": 13,
+    "total_cart_items": 8,
+    "user_cart": {
+      "id": "32e8ef2c-835b-41fe-a675-63117b3d6619",
+      "restaurant_id": "R109",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "076003e4-c5cb-4645-a1e5-4c05c98e0f42",
+        "dish_id": "D2716",
+        "quantity": 1,
+        "name": "Pav Bhaji (Special)",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 3,
+        "allergens": "[\"gluten\", \"dairy\"]",
+        "price": 138
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_qssKGInUPpVMd0jTlE5co937y-OCy-OL",
+        "cart_version": 3,
+        "total_amount": 138,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:27:16.894015",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 9080.35,
+  "status": "PASS",
+  "reason": "Budget <= \u20b9300 respected (cart=\u20b9138)",
+  "tool_calls": 3,
+  "llm_latency_ms": 7932.81,
+  "tool_latency_ms": 45.02,
+  "usage": {
+    "input_tokens": 37750,
+    "output_tokens": 193,
+    "total_tokens": 37943
+  }
+}

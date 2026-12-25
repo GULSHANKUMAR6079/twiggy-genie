@@ -1,0 +1,187 @@
+{
+  "test_id": "INTENT-36",
+  "category": "G_sample_intents",
+  "action": "Intent #36: chicken biryani for two",
+  "preconditions": "{'diet': 'nonveg', 'allergens': [], 'city': 'Chennai'}",
+  "expected": {
+    "confirm_before_order": true
+  },
+  "actual": {
+    "assistant_excerpt": "Here is the order summary for your chicken biryani:\n\n**Restaurant:** Grill Darbar 108  \n**Items:**\n- 2x Hyderabadi Chicken Biryani (Regular) @ \u20b9286.00 each = **\u20b9572.00**\n\n**Total Amount:** \u20b9572.00  \n**Estimated Delivery Time:** ~53 minutes (simulated estimate)  \n**Dietary Notes:** Verified non-veg i",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "cart_items": [
+      "D2695"
+    ],
+    "cart_total": "572.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is the order summary for your chicken biryani:\n\n**Restaurant:** Grill Darbar 108  \n**Items:**\n- 2x Hyderabadi Chicken Biryani (Regular) @ \u20b9286.00 each = **\u20b9572.00**\n\n**Total Amount:** \u20b9572.00  \n**Estimated Delivery Time:** ~53 minutes (simulated estimate)  \n**Dietary Notes:** Verified non-veg item, safe for your profile with no allergens.\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_8bb245d3",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "chicken biryani",
+          "cuisine": "Biryani"
+        },
+        "status": "success",
+        "duration_ms": 5.25,
+        "summary": "Found 5 matching restaurant(s) in Chennai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_93ce6b61",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "replace_cart": true,
+          "quantity": 2,
+          "dish_id": "D2695",
+          "action": "set"
+        },
+        "status": "success",
+        "duration_ms": 32.1,
+        "summary": "Cart now has 2 item(s) \u2014 total \u20b9572.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_56227f6a",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 11.57,
+        "summary": "Preview ready (cnf_sdagMux0SwV5oXReJonaLj8eDnPazBOQ) \u2014 total \u20b9572.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_sdagMux0SwV5oXReJonaLj8eDnPazBOQ",
+      "restaurant_id": "R108",
+      "restaurant_name": "Grill Darbar 108",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "c21cb9a8-a298-40b3-93ac-7ae991cd9e63",
+          "dish_id": "D2695",
+          "dish_name": "Hyderabadi Chicken Biryani (Regular)",
+          "veg_type": "nonveg",
+          "jain_friendly": false,
+          "spice_level": 5,
+          "allergens": [],
+          "unit_price": "286.00",
+          "quantity": 2,
+          "line_total": "572.00",
+          "prep_minutes": 20
+        }
+      ],
+      "subtotal": "572.00",
+      "delivery_fee": "0.00",
+      "total_amount": "572.00",
+      "eta": {
+        "prep_minutes": 20,
+        "travel_minutes": 28,
+        "handoff_minutes": 5,
+        "distance_km": 9.15,
+        "total_minutes": 53,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "50a36e80-6a8f-437f-96a0-982fcdeb111f",
+        "label": "Default Delivery",
+        "line1": "Chennai Central Delivery Zone",
+        "city": "Chennai",
+        "lat": 13.0827,
+        "lng": 80.2707
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:42:34.951855Z"
+    }
+  },
+  "db_before": {
+    "total_users": 93,
+    "total_orders": 11,
+    "total_confirmations": 42,
+    "total_cart_items": 35,
+    "user_cart": {
+      "id": "aa2a872a-bbff-4651-8fae-81e594e08f34",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 93,
+    "total_orders": 11,
+    "total_confirmations": 43,
+    "total_cart_items": 36,
+    "user_cart": {
+      "id": "aa2a872a-bbff-4651-8fae-81e594e08f34",
+      "restaurant_id": "R108",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "c21cb9a8-a298-40b3-93ac-7ae991cd9e63",
+        "dish_id": "D2695",
+        "quantity": 2,
+        "name": "Hyderabadi Chicken Biryani (Regular)",
+        "veg_type": "nonveg",
+        "jain_friendly": 0,
+        "spice_level": 5,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_sdagMux0SwV5oXReJonaLj8eDnPazBOQ",
+        "cart_version": 3,
+        "total_amount": 572,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:42:34.951855",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 10453.27,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 9318.89,
+  "tool_latency_ms": 48.92,
+  "usage": {
+    "input_tokens": 23650,
+    "output_tokens": 195,
+    "total_tokens": 23845
+  }
+}

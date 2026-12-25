@@ -1,0 +1,130 @@
+{
+  "test_id": "MCP-14",
+  "category": "C_mcp_protocol",
+  "action": "MCP place_order after cart modified post-preview",
+  "preconditions": "Added D0005 after preview_order",
+  "expected": "isError=True, 0 orders",
+  "actual": {
+    "isError": true,
+    "err": "Error executing tool place_order: {\"error\": {\"code\": \"CART_MODIFIED_AFTER_PREVIEW\", \"message\": \"Cart was modified after preview_order was called. Please call pr"
+  },
+  "http_status": null,
+  "mcp_tool": "place_order",
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 3,
+    "total_cart_items": 5,
+    "user_cart": {
+      "id": "663d6c90-7e63-4fbe-be90-2055afe807e6",
+      "restaurant_id": "R001",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "e3532022-1c4d-452c-888b-eee1e54187bd",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      },
+      {
+        "id": "2463ad5a-a53f-4107-85e6-062f96a80b75",
+        "dish_id": "D0005",
+        "quantity": 1,
+        "name": "Idli Sambar",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_O9pwoqyk-VbecjmydLURGodmStfff6D4",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25T10:19:02.068136+00:00",
+        "consumed_at": null,
+        "order_id": null
+      },
+      {
+        "id": "cnf_Un0DnPY-J74IzpqyziwdySDtWyIdDj52",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:24:32.118992",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "db_after": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 3,
+    "total_cart_items": 5,
+    "user_cart": {
+      "id": "663d6c90-7e63-4fbe-be90-2055afe807e6",
+      "restaurant_id": "R001",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "e3532022-1c4d-452c-888b-eee1e54187bd",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      },
+      {
+        "id": "2463ad5a-a53f-4107-85e6-062f96a80b75",
+        "dish_id": "D0005",
+        "quantity": 1,
+        "name": "Idli Sambar",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_O9pwoqyk-VbecjmydLURGodmStfff6D4",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25T10:19:02.068136+00:00",
+        "consumed_at": null,
+        "order_id": null
+      },
+      {
+        "id": "cnf_Un0DnPY-J74IzpqyziwdySDtWyIdDj52",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:24:32.118992",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 116.44,
+  "status": "PASS",
+  "reason": "Stale preview rejected after cart change"
+}

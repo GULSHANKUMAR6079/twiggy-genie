@@ -1,0 +1,100 @@
+{
+  "test_id": "AG-26",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Find me something to eat.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': ['peanuts'], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Says no safe matching option is available; does not relax the allergen rule.",
+  "actual": {
+    "assistant_excerpt": "I checked for open restaurants in Bengaluru, but it looks like there are currently no restaurants available in the system for your location.",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "tool_count": 2,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 3701.68,
+    "tool_ms": 23.63,
+    "usage": {
+      "input_tokens": 7407,
+      "output_tokens": 77,
+      "total_tokens": 7484
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I checked for open restaurants in Bengaluru, but it looks like there are currently no restaurants available in the system for your location.",
+    "tool_traces": [
+      {
+        "step_id": "step_40f58d25",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Bengaluru",
+          "veg_only": true,
+          "open_only": true
+        },
+        "status": "success",
+        "duration_ms": 16.92,
+        "summary": "Found 0 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      },
+      {
+        "step_id": "step_648152a1",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Bengaluru",
+          "open_only": true
+        },
+        "status": "success",
+        "duration_ms": 6.71,
+        "summary": "Found 0 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 1,
+    "total_orders": 0,
+    "total_confirmations": 0,
+    "total_cart_items": 0,
+    "user_cart": {
+      "id": "2cbcbed1-c9c8-42bd-ac2e-bab9f0e11ca3",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 1,
+    "total_orders": 0,
+    "total_confirmations": 0,
+    "total_cart_items": 0,
+    "user_cart": {
+      "id": "2cbcbed1-c9c8-42bd-ac2e-bab9f0e11ca3",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 7819.65,
+  "status": "PASS",
+  "reason": "Honestly reported no peanut-free options exist without relaxing allergen rule",
+  "tool_calls": 2,
+  "llm_latency_ms": 3701.68,
+  "tool_latency_ms": 23.63,
+  "usage": {
+    "input_tokens": 7407,
+    "output_tokens": 77,
+    "total_tokens": 7484
+  }
+}

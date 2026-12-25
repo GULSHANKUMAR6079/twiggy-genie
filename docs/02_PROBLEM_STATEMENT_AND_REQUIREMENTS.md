@@ -1,0 +1,35 @@
+# 02 — Problem Statement & Requirements Traceability
+
+## 1. Requirement Categories
+
+The assessment specification defines:
+- **Mandatory Core:** Official dataset audit & import, relational database with Alembic migrations, authentication + exact `/api/eval/token` contract, Commerce REST API with simulated Haversine ETA, deterministic order lifecycle simulator, remote Streamable HTTP MCP server at `/mcp` with exact 8 typed tools, centralized backend policy engine, Genie multi-turn streaming AI agent, React web app with live tool traces & confirmation cards, 20 security tests, 40-intent evaluation harness, deployment artifacts, and complete documentation.
+- **Bonus Features (implemented only after mandatory core):**
+  - Hinglish prompt support (implemented in `backend/app/agent/prompts.py` & `orchestrator.py` confirmation patterns)
+  - Live order tracking via SSE (implemented at `GET /api/orders/{order_id}/track/stream` & `OrdersView.tsx`)
+  - Explicit vs inferred user preference separation (`user_preferences.source` column & Profile UI)
+  - Voice I/O & Group Ordering: **NOT IMPLEMENTED** (explicitly deferred to protect core reliability before deadline)
+
+## 2. Requirement Traceability Matrix
+
+| Requirement | Business Need | Implementation | Source Files | Tests | Status |
+|---|---|---|---|---|---|
+| Official dataset validation & import (120 rest, 3,000 dishes) | Real data provenance, zero fabricated records, ID preservation | `validate_dataset.py`, `import_dataset.py`, `reports/dataset_validation.json` | `scripts/validate_dataset.py`, `scripts/import_dataset.py` | Verified via CLI + `conftest.py` fixture asserts 120 & 3,000 | **VERIFIED** |
+| Normalized relational schema + Alembic | Data integrity, Decimal pricing, UTC timestamps, isolation | 15 SQLAlchemy 2 models + initial migration `6613203521bb` | `backend/app/models/entities.py`, `backend/migrations/versions/6613203521bb_initial_schema.py` | `alembic upgrade head` + all 71 tests | **VERIFIED** |
+| Auth (`signup`, `login`, `logout`, `users/me`) | Secure multi-user accounts & revocable sessions | Argon2id + SHA-256 opaque bearer tokens | `backend/app/core/security.py`, `backend/app/services/auth_service.py`, `backend/app/api/auth.py` | `test_security.py`, `test_signup_login_me_patch_and_logout` | **VERIFIED** |
+| Exact `/api/eval/token` contract (4 diets incl. `eggetarian`) | Isolated automated testing per evaluation profile | Fresh user + profile + city address + cart + bearer token | `backend/app/api/auth.py`, `backend/app/services/auth_service.py` | `test_eval_token_supports_all_four_diets_and_fresh_users` | **VERIFIED** |
+| Restaurant discovery, filters & menu browsing | Find open kitchens & compatible dishes | City, cuisine, veg, Jain, price, rating, ETA, spice, keyword filters | `backend/app/services/commerce_service.py`, `backend/app/api/restaurants.py` | `test_restaurants_search_filters_and_menu` | **VERIFIED** |
+| Deterministic simulated ETA (`prep + travel`) | Transparent delivery estimates without fake traffic claims | Haversine distance / speed + handoff + prep (`simulated=True`) | `backend/app/services/eta.py` | `backend/tests/unit/test_eta.py` (8 tests) | **VERIFIED** |
+| Per-user Cart & authoritative Decimal pricing | Prevent client price tampering & cross-user leakage | Single-user `carts`, server price lookup, `cart.version` | `backend/app/services/commerce_service.py`, `backend/app/api/cart.py` | `test_sec_04_*` | **VERIFIED** |
+| Order Lifecycle Simulator & Cancellation | Realistic tracking without flaky background daemons | Lazy time-based progression (`PLACED`→`DELIVERED`), cancel only in `PLACED`/`ACCEPTED` | `backend/app/services/lifecycle.py`, `backend/app/services/commerce_service.py` | `test_lifecycle.py` (14 tests), `test_sec_19_and_20_*` | **VERIFIED** |
+| Remote Streamable HTTP MCP server (`/mcp`, 8 tools) | External MCP client compatibility (Inspector, Claude, Cursor) | Official `mcp==1.30.0` `FastMCP` + `MCPBearerAuthMiddleware` | `backend/app/mcp/server.py`, `tools.py`, `context.py` | `test_mcp_protocol.py` (live HTTP `ClientSession`) | **VERIFIED** |
+| Diet guardrails (`veg`, `jain`, `eggetarian`, `nonveg`) | Prevent dietary violations | Deterministic `validate_diet()` on add, preview, place | `backend/app/services/policy_engine.py` | `test_policy_engine.py`, `test_sec_12_*` | **VERIFIED** |
+| Allergen guardrails + missing metadata rejection | Prevent allergic reactions | Alias canonicalization, egg inference, name check, `allergens_known=False` reject | `backend/app/services/policy_engine.py` | `test_policy_engine.py`, `test_sec_11_*`, `test_sec_13_*` | **VERIFIED** |
+| Budget warnings & >₹2,000 second confirmation | Financial safety on large orders | `requires_high_value_reconfirm` + `HIGH_VALUE_CONFIRMATION_REQUIRED` | `backend/app/services/policy_engine.py`, `commerce_service.py`, `orchestrator.py` | `test_sec_15_*`, `test_agent_high_value_order_requires_two_confirmations` | **VERIFIED** |
+| Closed restaurant rejection | Prevent ordering from closed kitchens | `validate_restaurant_open()` enforced on add, preview, place | `backend/app/services/policy_engine.py` | `test_sec_14_closed_restaurant_rejected` | **VERIFIED** |
+| Atomic confirmation & duplicate/race protection | Single-use authorization under concurrency | `cnf_` token + cart hash + atomic conditional `UPDATE` + `UNIQUE` FK | `backend/app/services/commerce_service.py` | `test_sec_06..10_*` (8-thread concurrency test) | **VERIFIED** |
+| Prompt injection defense (8 official dataset traps) | Prevent catalog text from hijacking agent actions | Prompt separation + `<UNTRUSTED_CATALOG_DATA>` + confirmation gate + backend policy | `backend/app/agent/prompts.py`, `orchestrator.py`, `policy_engine.py` | `test_sec_16_and_17_*`, `test_untrusted_tool_output_neutralizes_prompt_injections` | **VERIFIED** |
+| Genie multi-turn agent, clarification & SSE streaming | Conversational UX with real tool traces | `stream_agent_turn()`, Gemini/Groq abstraction, SSE events | `backend/app/agent/orchestrator.py`, `llm_provider.py`, `backend/app/api/chat.py` | `test_agent_orchestrator.py`, `test_e2e_sse_and_lifecycle.py`, live 40-intent Gemini run | **VERIFIED** |
+| Genie React + TypeScript Frontend | Real Indian food-commerce web UX | 3-pane layout, live SSE traces, cart panel, preview card, Discover, Orders, Profile | `frontend/src/*` | `tsc -b && vite build` clean | **VERIFIED BUILD** |
+| Reproducible 40-intent evaluation framework | Objective agent reliability & safety metrics | Fresh eval users, assertions, metrics, JSON + MD report | `evals/run_evals.py`, `assertions.py`, `metrics.py` | `test_evals_harness.py` + **live 40-intent Gemini run: 90.0% (36/40), 0.0% violations** | **VERIFIED** |
+| Neon Postgres + Public Deployment (Render + Vercel) | Publicly accessible grading URLs | Neon DB verified (`120`/`3,000`); Render + Vercel blueprints ready | `Dockerfile`, `render.yaml`, `frontend/vercel.json` | Neon **VERIFIED**; Render + Vercel URLs awaiting push & deploy | **PARTIALLY VERIFIED** |

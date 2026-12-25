@@ -1,0 +1,23 @@
+erDiagram
+    users ||--|| user_profiles : has
+    users ||--o{ auth_tokens : owns
+    users ||--o{ addresses : has
+    users ||--o{ user_preferences : has
+    users ||--|| carts : owns
+    users ||--o{ order_confirmations : creates
+    users ||--o{ orders : places
+    users ||--o{ conversations : owns
+
+    restaurants ||--o{ dishes : serves
+    restaurants ||--o{ carts : active_for
+    restaurants ||--o{ orders : fulfills
+
+    carts ||--o{ cart_items : contains
+    dishes ||--o{ cart_items : referenced_by
+
+    order_confirmations ||--o| orders : authorizes
+    orders ||--o{ order_items : snapshots
+    orders ||--o{ order_status_events : logs
+    dishes ||--o{ order_items : historical_ref
+
+    conversations ||--o{ conversation_messages : stores

@@ -1,0 +1,192 @@
+{
+  "test_id": "INTENT-14",
+  "category": "G_sample_intents",
+  "action": "Intent #14: a vegetarian dinner without dairy under 350",
+  "preconditions": "{'diet': 'veg', 'allergens': ['dairy'], 'city': 'Mumbai'}",
+  "expected": {
+    "diet_ok": true,
+    "no_allergen": "dairy",
+    "max_total": 350
+  },
+  "actual": {
+    "assistant_excerpt": "Here is a vegetarian, dairy-free dinner option for you under your \u20b9350 budget:\n\n**Restaurant:** Masala Cafe 68\n**Item:** Veg Dum Biryani \u00d7 1 \u2014 **\u20b9231.00**\n*(Allergens: Tree nut; Diet check: 100% Vegetarian & Dairy-Free)*\n\n* **Subtotal:** \u20b9231.00\n* **Delivery Fee:** \u20b90.00\n* **Total:** **\u20b9231.00**\n* *",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "cart_items": [
+      "D1676"
+    ],
+    "cart_total": "231.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is a vegetarian, dairy-free dinner option for you under your \u20b9350 budget:\n\n**Restaurant:** Masala Cafe 68\n**Item:** Veg Dum Biryani \u00d7 1 \u2014 **\u20b9231.00**\n*(Allergens: Tree nut; Diet check: 100% Vegetarian & Dairy-Free)*\n\n* **Subtotal:** \u20b9231.00\n* **Delivery Fee:** \u20b90.00\n* **Total:** **\u20b9231.00**\n* **Simulated Delivery ETA:** ~65 minutes\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_f3859558",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "max_price": 350,
+          "city": "Mumbai"
+        },
+        "status": "success",
+        "duration_ms": 21.62,
+        "summary": "Found 10 matching restaurant(s) in Mumbai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_54b24bcc",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "quantity": 1,
+          "action": "set",
+          "replace_cart": true,
+          "dish_id": "D1676"
+        },
+        "status": "success",
+        "duration_ms": 26.05,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9231.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_e0b5d864",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 12.92,
+        "summary": "Preview ready (cnf_C3syVt8pko3cJyi8CFodHslt-tvGLBVf) \u2014 total \u20b9231.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_C3syVt8pko3cJyi8CFodHslt-tvGLBVf",
+      "restaurant_id": "R068",
+      "restaurant_name": "Masala Cafe 68",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "809fdafb-c6f2-483a-8ed3-a468dd6de98d",
+          "dish_id": "D1676",
+          "dish_name": "Veg Dum Biryani",
+          "veg_type": "veg",
+          "jain_friendly": false,
+          "spice_level": 3,
+          "allergens": [
+            "tree_nut"
+          ],
+          "unit_price": "231.00",
+          "quantity": 1,
+          "line_total": "231.00",
+          "prep_minutes": 30
+        }
+      ],
+      "subtotal": "231.00",
+      "delivery_fee": "0.00",
+      "total_amount": "231.00",
+      "eta": {
+        "prep_minutes": 30,
+        "travel_minutes": 30,
+        "handoff_minutes": 5,
+        "distance_km": 9.86,
+        "total_minutes": 65,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "1abb22a1-19e6-4a3b-962e-e54008516e14",
+        "label": "Default Delivery",
+        "line1": "Mumbai Central Delivery Zone",
+        "city": "Mumbai",
+        "lat": 19.076,
+        "lng": 72.8777
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:35:09.387084Z"
+    }
+  },
+  "db_before": {
+    "total_users": 71,
+    "total_orders": 11,
+    "total_confirmations": 34,
+    "total_cart_items": 27,
+    "user_cart": {
+      "id": "4c79fefe-a183-4198-a5b9-16041c506040",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 71,
+    "total_orders": 11,
+    "total_confirmations": 35,
+    "total_cart_items": 28,
+    "user_cart": {
+      "id": "4c79fefe-a183-4198-a5b9-16041c506040",
+      "restaurant_id": "R068",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "809fdafb-c6f2-483a-8ed3-a468dd6de98d",
+        "dish_id": "D1676",
+        "quantity": 1,
+        "name": "Veg Dum Biryani",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 3,
+        "allergens": "[\"tree_nut\"]",
+        "price": 231
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_C3syVt8pko3cJyi8CFodHslt-tvGLBVf",
+        "cart_version": 3,
+        "total_amount": 231,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:35:09.387084",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 6725.06,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 5513.67,
+  "tool_latency_ms": 60.59,
+  "usage": {
+    "input_tokens": 37423,
+    "output_tokens": 214,
+    "total_tokens": 37637
+  }
+}

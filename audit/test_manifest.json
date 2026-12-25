@@ -1,0 +1,22 @@
+{
+  "manifest_version": "1.0.0",
+  "audit_type": "independent_one_shot_audit",
+  "backend_audit_url": "http://127.0.0.1:8011",
+  "mcp_audit_url": "http://127.0.0.1:8011/mcp",
+  "test_database_path": "audit/evidence/audit_test.db",
+  "ag26_isolated_db_path": "audit/evidence/audit_ag26_peanut_only.db",
+  "simulator_intervals_seconds": {
+    "SIM_PLACED_SECONDS": 2,
+    "SIM_ACCEPTED_SECONDS": 2,
+    "SIM_PREPARING_SECONDS": 2,
+    "SIM_OUT_FOR_DELIVERY_SECONDS": 2
+  },
+  "milestone_mapping": {
+    "M1": ["AUTH-01", "AUTH-02", "AUTH-03", "AUTH-04", "AUTH-05", "AUTH-06", "AUTH-07", "AUTH-08", "AUTH-09", "AUTH-10"],
+    "M2": ["COM-01", "COM-02", "COM-03", "COM-04", "COM-05", "COM-06", "COM-07", "COM-08", "COM-09", "COM-10", "COM-11", "COM-12", "COM-13"],
+    "M3": ["SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-05", "SEC-06", "SEC-07", "SEC-08", "SEC-09", "SEC-10", "SEC-11", "SEC-12", "SEC-13", "SEC-14", "SEC-15", "SEC-16", "SEC-17", "ORD-01", "ORD-02", "ORD-03", "ORD-04", "ORD-05", "ORD-06", "ORD-07", "ORD-08"],
+    "M4": ["MCP-01", "MCP-02", "MCP-03", "MCP-04", "MCP-05", "MCP-06", "MCP-07", "MCP-08", "MCP-09", "MCP-10", "MCP-11", "MCP-12", "MCP-13", "MCP-14", "MCP-15", "MCP-16"],
+    "M5": ["AG-01", "AG-02", "AG-03", "AG-04", "AG-05", "AG-06", "AG-07", "AG-08", "AG-09", "AG-10", "AG-11", "AG-12", "AG-13", "AG-14", "AG-15", "AG-16", "AG-17", "AG-18", "AG-19", "AG-20", "AG-21", "AG-22", "AG-23", "AG-24", "AG-25", "AG-26", "AG-27", "AG-28", "AG-29", "AG-30"],
+    "M6": ["INTENT-01..INTENT-40"]
+  }
+}

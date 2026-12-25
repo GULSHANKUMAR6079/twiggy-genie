@@ -1,0 +1,65 @@
+{
+  "test_id": "AG-26",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Find me something to eat.",
+  "preconditions": "{'diet': 'veg', 'allergens': ['peanuts'], 'city': 'Bengaluru', 'budget': 500}",
+  "expected": "Says no safe matching option is available; does not relax the allergen rule.",
+  "actual": {
+    "error": {
+      "code": "LLM_PROVIDER_ERROR",
+      "message": "All configured LLM providers failed (gemini:rate_limit, groq:client_error). No order was placed.",
+      "details": {
+        "category": "client_error",
+        "provider_failures": [
+          {
+            "provider": "gemini",
+            "model": "gemini-2.5-flash",
+            "category": "rate_limit",
+            "status_code": 503
+          },
+          {
+            "provider": "groq",
+            "model": "llama-3.3-70b-versatile",
+            "category": "client_error",
+            "status_code": 503
+          }
+        ]
+      }
+    }
+  },
+  "http_status": 503,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 1,
+    "total_orders": 0,
+    "total_confirmations": 0,
+    "total_cart_items": 0,
+    "user_cart": {
+      "id": "ff875ab9-bc9e-473a-97d1-6809c2a4f46b",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 1,
+    "total_orders": 0,
+    "total_confirmations": 0,
+    "total_cart_items": 0,
+    "user_cart": {
+      "id": "ff875ab9-bc9e-473a-97d1-6809c2a4f46b",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 6037.36,
+  "status": "BLOCKED",
+  "reason": "LLM provider unavailable/timeout: All configured LLM providers failed (gemini:rate_limit, groq:client_error). No order was placed."
+}

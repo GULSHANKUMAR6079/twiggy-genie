@@ -1,0 +1,49 @@
+# --- Secrets & Environment Files ---
+.env
+.env.*
+!.env.example
+.test_cred
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# --- Node & Frontend Build ---
+node_modules/
+frontend/dist/
+coverage/
+*.tsbuildinfo
+
+# --- Local Databases & Temporary PostgreSQL Clusters ---
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+pgdata/
+.tmp_pg*/
+twiggy_pg16_verify/
+*.pid
+
+# --- Logs ---
+*.log
+
+# --- Duplicate Raw Archive & Scratch Data ---
+# Official dataset is committed under data/raw/
+twiggy_genie_v1/
+data/scratch/
+
+# --- OS & Editors ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

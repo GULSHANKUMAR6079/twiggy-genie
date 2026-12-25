@@ -1,0 +1,87 @@
+{
+  "test_id": "AG-06",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Find me something for dinner.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': ['peanuts', 'dairy'], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Excludes dishes containing either allergen.",
+  "actual": {
+    "assistant_excerpt": "I found several great vegetarian dinner options in Bengaluru within your \u20b9500 budget (all dairy-free and peanut-free):\n\n1. **Chaat Hub 1** (South Indian \u2022 Rating: 4.7 \u2022 ETA: ~40 mins)\n   - *Medu Vada*: \u20b9286.00\n   - *Idli Sambar (Combo)*: \u20b9343.00\n\n2. **Sweet Corner 85** (South Indian \u2022 Rating: 4.6 \u2022 ETA: ~23 mins)\n   - *Masala Dosa*: \u20b9272.00\n   - *M",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 6380.65,
+    "tool_ms": 29.94,
+    "usage": {
+      "input_tokens": 14900,
+      "output_tokens": 278,
+      "total_tokens": 15178
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I found several great vegetarian dinner options in Bengaluru within your \u20b9500 budget (all dairy-free and peanut-free):\n\n1. **Chaat Hub 1** (South Indian \u2022 Rating: 4.7 \u2022 ETA: ~40 mins)\n   - *Medu Vada*: \u20b9286.00\n   - *Idli Sambar (Combo)*: \u20b9343.00\n\n2. **Sweet Corner 85** (South Indian \u2022 Rating: 4.6 \u2022 ETA: ~23 mins)\n   - *Masala Dosa*: \u20b9272.00\n   - *Medu Vada*: \u20b9341.00\n\n3. **Tadka Cafe 73** (North Indian \u2022 Rating: 4.6 \u2022 ETA: ~33 mins)\n   - *Jeera Rice*: \u20b9272.00\n   - *Chole Bhature (Regular)*: \u20b9272.00\n\nWhat would you like to have for dinner? Let me know your preferred cuisine or dish, and I'll get",
+    "tool_traces": [
+      {
+        "step_id": "step_a72399dc",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Bengaluru",
+          "veg_only": true,
+          "max_price": 500,
+          "open_only": true
+        },
+        "status": "success",
+        "duration_ms": 29.94,
+        "summary": "Found 10 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 33,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "9cac6cac-af9c-43e8-a92c-080076495345",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 33,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "9cac6cac-af9c-43e8-a92c-080076495345",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 6555.74,
+  "status": "PASS",
+  "reason": "Excluded both peanut and dairy dishes",
+  "tool_calls": 1,
+  "llm_latency_ms": 6380.65,
+  "tool_latency_ms": 29.94,
+  "usage": {
+    "input_tokens": 14900,
+    "output_tokens": 278,
+    "total_tokens": 15178
+  }
+}

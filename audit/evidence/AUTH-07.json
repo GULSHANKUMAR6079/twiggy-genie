@@ -1,0 +1,22 @@
+{
+  "test_id": "AUTH-07",
+  "category": "A_auth_and_profiles",
+  "action": "Create profiles with diets veg, nonveg, jain, eggetarian",
+  "preconditions": "POST /api/eval/token",
+  "expected": "All 4 diet values persisted verbatim",
+  "actual": {
+    "veg": "veg",
+    "nonveg": "nonveg",
+    "jain": "jain",
+    "eggetarian": "eggetarian"
+  },
+  "http_status": 201,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 291.64,
+  "status": "PASS",
+  "reason": "All 4 diet profiles persisted"
+}

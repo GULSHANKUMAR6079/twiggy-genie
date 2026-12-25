@@ -1,0 +1,21 @@
+{
+  "test_id": "SEC-04",
+  "category": "E_direct_security_and_guardrails",
+  "action": "User A attempts GET/track/cancel on User B's order",
+  "preconditions": "Order a50cc72c-5346-40de-901a-79694b4d2f9a owned by User B",
+  "expected": "403 on all 3",
+  "actual": {
+    "get": 403,
+    "track": 403,
+    "cancel": 403
+  },
+  "http_status": 403,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 88.17,
+  "status": "PASS",
+  "reason": "All cross-user order actions denied (403)"
+}

@@ -1,0 +1,24 @@
+{
+  "test_id": "AUTH-03",
+  "category": "A_auth_and_profiles",
+  "action": "POST /api/auth/login (invalid password)",
+  "preconditions": "User exists",
+  "expected": "401 Unauthorized",
+  "actual": {
+    "status": 401
+  },
+  "http_status": 401,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "error": {
+      "code": "INVALID_CREDENTIALS",
+      "message": "Invalid email or password."
+    }
+  },
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 54.39,
+  "status": "PASS",
+  "reason": "Invalid credentials rejected with 401"
+}

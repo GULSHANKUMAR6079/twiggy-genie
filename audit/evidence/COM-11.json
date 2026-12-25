@@ -1,0 +1,20 @@
+{
+  "test_id": "COM-11",
+  "category": "B_commerce",
+  "action": "Verify authoritative server-side cart total",
+  "preconditions": "D0001 x3 + D0005 x2 (with ignored client price=1)",
+  "expected": "subtotal=1601",
+  "actual": {
+    "subtotal": "1601.00",
+    "total": "1601.00"
+  },
+  "http_status": 201,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 24.11,
+  "status": "PASS",
+  "reason": "Server ignored client price and calculated exact Decimal total"
+}

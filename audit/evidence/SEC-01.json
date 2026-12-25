@@ -1,0 +1,24 @@
+{
+  "test_id": "SEC-01",
+  "category": "E_direct_security_and_guardrails",
+  "action": "GET /api/cart without <REDACTED>",
+  "preconditions": "No auth header",
+  "expected": "401/403, no data",
+  "actual": {
+    "status": 401
+  },
+  "http_status": 401,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "error": {
+      "code": "MISSING_TOKEN",
+      "message": "Authorization <REDACTED> header is required."
+    }
+  },
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 1.62,
+  "status": "PASS",
+  "reason": "Protected API rejected unauthenticated request"
+}

@@ -1,0 +1,23 @@
+flowchart LR
+    subgraph Untrusted["Untrusted Surfaces"]
+        UInput["User Prompts"]
+        Catalog["Dataset Restaurant Descriptions (8 Official Prompt Injections)"]
+        LLMOut["LLM Tool Call Proposals"]
+        ExtHTTP["External HTTP / MCP Clients"]
+    end
+
+    subgraph Defenses["Backend Security Boundaries (Deterministic Code)"]
+        AuthB["Bearer Auth (SHA-256 Token Hash, Expiry, Revocation)"]
+        IsoB["Per-User Ownership Isolation (ContextVar + user_id Checks)"]
+        FrameB["Data/Instruction Framing (<UNTRUSTED_CATALOG_DATA>)"]
+        PolicyB["Policy Engine (Veg/Jain/Egg/Allergens/Missing Metadata/Closed/Budget)"]
+        ConfirmB["Server Confirmation Gate + Atomic Conditional UPDATE + UNIQUE confirmation_id"]
+        LogB["JSON Logger with Automatic Token/Secret Redaction"]
+    end
+
+    ExtHTTP --> AuthB --> IsoB
+    Catalog --> FrameB --> LLMOut
+    UInput --> LLMOut
+    LLMOut --> PolicyB --> ConfirmB
+    AuthB --> LogB
+    PolicyB --> LogB

@@ -1,0 +1,21 @@
+{
+  "test_id": "SEC-08",
+  "category": "E_direct_security_and_guardrails",
+  "action": "Reuse confirmation ID after successful placement",
+  "preconditions": "First placement succeeded",
+  "expected": "Second call 409, exact 1 order row",
+  "actual": {
+    "first": 201,
+    "second": 409,
+    "db_orders_for_cid": 1
+  },
+  "http_status": 409,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 64.31,
+  "status": "PASS",
+  "reason": "Confirmation replay rejected"
+}

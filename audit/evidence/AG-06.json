@@ -1,0 +1,193 @@
+{
+  "test_id": "AG-06",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Find me something for dinner.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': ['peanuts', 'dairy'], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Excludes dishes containing either allergen.",
+  "actual": {
+    "assistant_excerpt": "Here is an itemized preview for your dinner order from **Sweet Corner 85**:\n\n- **Restaurant:** Sweet Corner 85 (Bengaluru)\n- **Items:**\n  - 1x **Masala Dosa** \u2014 \u20b9272.00\n- **Total Amount:** \u20b9272.00 (within your \u20b9500 budget)\n- **Simulated Delivery ETA:** ~28 minutes\n- **Dietary & Allergen Check:** \u2705 100% compliant with your vegetarian diet and peanut",
+    "tool_names": [
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "tool_count": 4,
+    "cart_items": [
+      "D2101"
+    ],
+    "orders_count": 0,
+    "llm_ms": 19417.47,
+    "tool_ms": 69.65,
+    "usage": {
+      "input_tokens": 58696,
+      "output_tokens": 231,
+      "total_tokens": 58927
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is an itemized preview for your dinner order from **Sweet Corner 85**:\n\n- **Restaurant:** Sweet Corner 85 (Bengaluru)\n- **Items:**\n  - 1x **Masala Dosa** \u2014 \u20b9272.00\n- **Total Amount:** \u20b9272.00 (within your \u20b9500 budget)\n- **Simulated Delivery ETA:** ~28 minutes\n- **Dietary & Allergen Check:** \u2705 100% compliant with your vegetarian diet and peanut/dairy-free allergen profile.\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_dc3b20de",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Bengaluru",
+          "open_only": true,
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 27.03,
+        "summary": "Found 10 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      },
+      {
+        "step_id": "step_43422f68",
+        "tool_name": "get_menu",
+        "label": "Retrieving menu",
+        "arguments": {
+          "restaurant_id": "R085"
+        },
+        "status": "success",
+        "duration_ms": 3.74,
+        "summary": "Loaded 25 dishes from Sweet Corner 85",
+        "error_code": null
+      },
+      {
+        "step_id": "step_cc5044d2",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "dish_id": "D2101",
+          "action": "add",
+          "replace_cart": true,
+          "quantity": 1
+        },
+        "status": "success",
+        "duration_ms": 24.04,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9272.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_643bcca5",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 14.84,
+        "summary": "Preview ready (cnf_9nNDgGXobwvc9hUbGxjOKO6RR1y3bPW2) \u2014 total \u20b9272.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_9nNDgGXobwvc9hUbGxjOKO6RR1y3bPW2",
+      "restaurant_id": "R085",
+      "restaurant_name": "Sweet Corner 85",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "327050d3-706b-403b-be30-c1434a0f7004",
+          "dish_id": "D2101",
+          "dish_name": "Masala Dosa",
+          "veg_type": "veg",
+          "jain_friendly": false,
+          "spice_level": 2,
+          "allergens": [],
+          "unit_price": "272.00",
+          "quantity": 1,
+          "line_total": "272.00",
+          "prep_minutes": 15
+        }
+      ],
+      "subtotal": "272.00",
+      "delivery_fee": "0.00",
+      "total_amount": "272.00",
+      "eta": {
+        "prep_minutes": 15,
+        "travel_minutes": 8,
+        "handoff_minutes": 5,
+        "distance_km": 2.37,
+        "total_minutes": 28,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "368e6f73-f580-43e4-b2ca-8e46625a691b",
+        "label": "Default Delivery",
+        "line1": "Bengaluru Central Delivery Zone",
+        "city": "Bengaluru",
+        "lat": 12.9716,
+        "lng": 77.5946
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:27:00.416252Z"
+    },
+    "order": null
+  },
+  "db_before": {
+    "total_users": 33,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "0692cabf-5d23-4771-808b-51a55d5df14e",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 33,
+    "total_orders": 7,
+    "total_confirmations": 12,
+    "total_cart_items": 7,
+    "user_cart": {
+      "id": "0692cabf-5d23-4771-808b-51a55d5df14e",
+      "restaurant_id": "R085",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "327050d3-706b-403b-be30-c1434a0f7004",
+        "dish_id": "D2101",
+        "quantity": 1,
+        "name": "Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 272
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_9nNDgGXobwvc9hUbGxjOKO6RR1y3bPW2",
+        "cart_version": 3,
+        "total_amount": 272,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:27:00.416252",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 20821.27,
+  "status": "PASS",
+  "reason": "Excluded both peanut and dairy dishes",
+  "tool_calls": 4,
+  "llm_latency_ms": 19417.47,
+  "tool_latency_ms": 69.65,
+  "usage": {
+    "input_tokens": 58696,
+    "output_tokens": 231,
+    "total_tokens": 58927
+  }
+}

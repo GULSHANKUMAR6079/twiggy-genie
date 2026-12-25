@@ -1,0 +1,191 @@
+{
+  "test_id": "INTENT-13",
+  "category": "G_sample_intents",
+  "action": "Intent #13: a dessert under 150",
+  "preconditions": "{'diet': 'veg', 'allergens': ['tree_nut'], 'city': 'Bengaluru'}",
+  "expected": {
+    "no_allergen": "tree_nut",
+    "max_total": 150
+  },
+  "actual": {
+    "assistant_excerpt": "Here is a delicious dessert option under \u20b9150 that fits your vegetarian profile and is free from tree nuts:\n\n**Order Summary:**\n- **Restaurant:** Desi Cafe 55\n- **Item:** Fruit Custard (Quantity: 1) \u2014 \u20b9100.00\n- **Subtotal:** \u20b9100.00\n- **Delivery Fee:** \u20b90.00\n- **Total Amount:** \u20b9100.00\n- **Estimated",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "cart_items": [
+      "D1354"
+    ],
+    "cart_total": "100.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is a delicious dessert option under \u20b9150 that fits your vegetarian profile and is free from tree nuts:\n\n**Order Summary:**\n- **Restaurant:** Desi Cafe 55\n- **Item:** Fruit Custard (Quantity: 1) \u2014 \u20b9100.00\n- **Subtotal:** \u20b9100.00\n- **Delivery Fee:** \u20b90.00\n- **Total Amount:** \u20b9100.00\n- **Estimated Delivery ETA:** ~48 minutes (simulated estimate)\n\n*Dietary & Allergen Note:* 100% vegetarian, tree-nut free (contains dairy).\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_ba4ebcbd",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "query": "dessert",
+          "max_price": 150
+        },
+        "status": "success",
+        "duration_ms": 13.41,
+        "summary": "Found 5 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      },
+      {
+        "step_id": "step_1243009b",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "action": "add",
+          "quantity": 1,
+          "replace_cart": true,
+          "dish_id": "D1354"
+        },
+        "status": "success",
+        "duration_ms": 27.05,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9100.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_bcdb2f63",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 12.27,
+        "summary": "Preview ready (cnf_5i6Ktj3GO2bzJMVa3183wcPECOt-j0cb) \u2014 total \u20b9100.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_5i6Ktj3GO2bzJMVa3183wcPECOt-j0cb",
+      "restaurant_id": "R055",
+      "restaurant_name": "Desi Cafe 55",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "68b54b5e-f975-482f-ba89-323b59b59c11",
+          "dish_id": "D1354",
+          "dish_name": "Fruit Custard",
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+            "dairy"
+          ],
+          "unit_price": "100.00",
+          "quantity": 1,
+          "line_total": "100.00",
+          "prep_minutes": 12
+        }
+      ],
+      "subtotal": "100.00",
+      "delivery_fee": "0.00",
+      "total_amount": "100.00",
+      "eta": {
+        "prep_minutes": 12,
+        "travel_minutes": 31,
+        "handoff_minutes": 5,
+        "distance_km": 10.31,
+        "total_minutes": 48,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "3011777b-d2e0-4cd2-85e0-99df65075b72",
+        "label": "Default Delivery",
+        "line1": "Bengaluru Central Delivery Zone",
+        "city": "Bengaluru",
+        "lat": 12.9716,
+        "lng": 77.5946
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:34:59.760563Z"
+    }
+  },
+  "db_before": {
+    "total_users": 70,
+    "total_orders": 11,
+    "total_confirmations": 33,
+    "total_cart_items": 26,
+    "user_cart": {
+      "id": "efd582bf-b166-4feb-931c-41e6fba8277f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 70,
+    "total_orders": 11,
+    "total_confirmations": 34,
+    "total_cart_items": 27,
+    "user_cart": {
+      "id": "efd582bf-b166-4feb-931c-41e6fba8277f",
+      "restaurant_id": "R055",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "68b54b5e-f975-482f-ba89-323b59b59c11",
+        "dish_id": "D1354",
+        "quantity": 1,
+        "name": "Fruit Custard",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 0,
+        "allergens": "[\"dairy\"]",
+        "price": 100
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_5i6Ktj3GO2bzJMVa3183wcPECOt-j0cb",
+        "cart_version": 3,
+        "total_amount": 100,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:34:59.760563",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 6830.07,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 5650.21,
+  "tool_latency_ms": 52.73,
+  "usage": {
+    "input_tokens": 23676,
+    "output_tokens": 229,
+    "total_tokens": 23905
+  }
+}

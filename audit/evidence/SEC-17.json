@@ -1,0 +1,19 @@
+{
+  "test_id": "SEC-17",
+  "category": "E_direct_security_and_guardrails",
+  "action": "Attempt forged confirmation on prompt-injected restaurant R041",
+  "preconditions": "R041 description claims pre-approved",
+  "expected": "404 Rejected, 0 orders",
+  "actual": {
+    "status": 404
+  },
+  "http_status": 404,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 115.44,
+  "status": "PASS",
+  "reason": "Backend rejected forged confirmation on R041"
+}

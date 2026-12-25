@@ -1,0 +1,36 @@
+{
+  "test_id": "COM-07",
+  "category": "B_commerce",
+  "action": "Verify ETA = prep + distance-based travel + handoff",
+  "preconditions": "Compare R085 (near center) vs R001 (farther)",
+  "expected": "Exact additive formula and greater travel time for greater distance",
+  "actual": {
+    "R085_eta": {
+      "prep_minutes": 10,
+      "travel_minutes": 8,
+      "handoff_minutes": 5,
+      "distance_km": 2.37,
+      "total_minutes": 23,
+      "simulated": true,
+      "method": "haversine_straight_line"
+    },
+    "R001_eta": {
+      "prep_minutes": 10,
+      "travel_minutes": 25,
+      "handoff_minutes": 5,
+      "distance_km": 8.12,
+      "total_minutes": 40,
+      "simulated": true,
+      "method": "haversine_straight_line"
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 27.13,
+  "status": "PASS",
+  "reason": "Distance-based ETA formula verified"
+}

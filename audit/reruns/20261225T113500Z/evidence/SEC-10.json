@@ -1,0 +1,25 @@
+{
+  "test_id": "SEC-10",
+  "category": "E_direct_security_and_guardrails",
+  "action": "4 simultaneous HTTP POST /api/orders/place on same confirmation_id",
+  "preconditions": "Valid confirmation",
+  "expected": "Exactly 1 HTTP 201 and 1 DB order",
+  "actual": {
+    "statuses": [
+      409,
+      201,
+      409,
+      409
+    ],
+    "db_orders": 1
+  },
+  "http_status": 201,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 536.75,
+  "status": "PASS",
+  "reason": "Atomic concurrency enforced (1 order / 4 parallel calls)"
+}

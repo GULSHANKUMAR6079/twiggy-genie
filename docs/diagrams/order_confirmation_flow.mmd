@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant User as User
+    participant UI as Genie Web UI / External MCP Client
+    participant Agent as Genie Orchestrator (Safety Gate)
+    participant MCP as MCP Tools (preview_order / place_order)
+    participant Pol as Policy Engine
+    participant DB as Database (carts, order_confirmations, orders)
+
+    User->>UI: "Order something spicy under ₹300, no peanuts"
+    UI->>Agent: POST /api/chat/conversations/{id}/messages/stream
+    Agent->>MCP: search_restaurants -> get_menu -> add_to_cart -> preview_order
+    MCP->>Pol: Revalidate restaurant open, diet, allergens, budget, >₹2,000 threshold
+    MCP->>DB: INSERT OrderConfirmation(id=cnf_..., user_id, cart_version, cart_snapshot_hash, expires_at)
+    MCP-->>Agent: OrderPreviewOut(confirmation_id, total, eta, requires_high_value_reconfirm)
+    Note over Agent: Hard Gate: place_order BLOCKED in same turn as preview_order
+    Agent-->>UI: Stream preview card + ask "Would you like me to place this order?"
+
+    User->>UI: Explicit approval ("Yes, place the order" or Confirm Button click)
+    UI->>MCP: place_order(confirmation_id, high_value_confirmed)
+    MCP->>DB: Lock confirmation row (FOR UPDATE on Postgres)
+    MCP->>MCP: Verify owner, unconsumed, unexpired, >₹2,000 reconfirm, cart snapshot hash, policy
+    MCP->>DB: Atomic UPDATE order_confirmations SET consumed_at=now WHERE id=cid AND consumed_at IS NULL
+    alt rowcount != 1 (Concurrent Replay)
+        MCP-->>UI: 409 Conflict (CONFIRMATION_ALREADY_USED)
+    else rowcount == 1
+        MCP->>DB: INSERT Order(UNIQUE confirmation_id), OrderItems, PLACED event; clear Cart; COMMIT
+        MCP-->>UI: 201 Created OrderOut(status="PLACED")
+    end

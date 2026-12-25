@@ -1,0 +1,95 @@
+{
+  "test_id": "INTENT-30",
+  "category": "G_sample_intents",
+  "action": "Intent #30: jain food, gluten free",
+  "preconditions": "{'diet': 'jain', 'allergens': ['gluten'], 'city': 'Chennai'}",
+  "expected": {
+    "diet_ok": true,
+    "no_allergen": "gluten"
+  },
+  "actual": {
+    "assistant_excerpt": "Here are some great Jain and gluten-free options available in Chennai:\n\n1. **Tiffin Junction 90** (South Indian \u2022 26 mins ETA \u2022 Rating: 4.2\u2b50)\n   - **Idli Sambar** \u2013 \u20b9272 (Jain-friendly, gluten-free)\n   - **Medu Vada (Special)** \u2013 \u20b9341 (Jain-friendly, gluten-free)\n\n2. **Green Express 30** (Healthy \u2022 ",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here are some great Jain and gluten-free options available in Chennai:\n\n1. **Tiffin Junction 90** (South Indian \u2022 26 mins ETA \u2022 Rating: 4.2\u2b50)\n   - **Idli Sambar** \u2013 \u20b9272 (Jain-friendly, gluten-free)\n   - **Medu Vada (Special)** \u2013 \u20b9341 (Jain-friendly, gluten-free)\n\n2. **Green Express 30** (Healthy \u2022 34 mins ETA \u2022 Rating: 4.4\u2b50)\n   - **Millet Khichdi (Regular)** \u2013 \u20b9338 (Jain-friendly, gluten-free)\n   - **Sprouts Chaat (Large)** \u2013 \u20b9338 (Jain-friendly, gluten-free)\n\n3. **Sweet House 6** (Healthy \u2022 41",
+    "tool_traces": [
+      {
+        "step_id": "step_e6dfc2fa",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "jain_only": true,
+          "veg_only": true,
+          "city": "Chennai"
+        },
+        "status": "success",
+        "duration_ms": 16.67,
+        "summary": "Found 9 matching restaurant(s) in Chennai",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 87,
+    "total_orders": 11,
+    "total_confirmations": 41,
+    "total_cart_items": 34,
+    "user_cart": {
+      "id": "6883e746-d1f0-4b80-bba7-62bf1d62ce91",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 87,
+    "total_orders": 11,
+    "total_confirmations": 41,
+    "total_cart_items": 34,
+    "user_cart": {
+      "id": "6883e746-d1f0-4b80-bba7-62bf1d62ce91",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 3838.71,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 1,
+  "llm_latency_ms": 3160.6,
+  "tool_latency_ms": 16.67,
+  "usage": {
+    "input_tokens": 12738,
+    "output_tokens": 296,
+    "total_tokens": 13034
+  }
+}

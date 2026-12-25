@@ -1,0 +1,73 @@
+{
+  "test_id": "MCP-07",
+  "category": "C_mcp_protocol",
+  "action": "MCP add_to_cart(dish_id='D0001', quantity=1)",
+  "preconditions": "Empty cart",
+  "expected": "Cart item persisted in DB",
+  "actual": {
+    "isError": false,
+    "db_items": [
+      {
+        "id": "e3532022-1c4d-452c-888b-eee1e54187bd",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ]
+  },
+  "http_status": null,
+  "mcp_tool": "add_to_cart",
+  "mcp_args": {
+    "dish_id": "D0001",
+    "quantity": 1
+  },
+  "response": null,
+  "db_before": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 1,
+    "total_cart_items": 2,
+    "user_cart": {
+      "id": "663d6c90-7e63-4fbe-be90-2055afe807e6",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 1,
+    "total_cart_items": 3,
+    "user_cart": {
+      "id": "663d6c90-7e63-4fbe-be90-2055afe807e6",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "e3532022-1c4d-452c-888b-eee1e54187bd",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 49.54,
+  "status": "PASS",
+  "reason": "add_to_cart persisted D0001 in DB"
+}

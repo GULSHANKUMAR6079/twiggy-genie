@@ -1,0 +1,106 @@
+{
+  "test_id": "INTENT-19",
+  "category": "G_sample_intents",
+  "action": "Intent #19: egg fried rice please",
+  "preconditions": "{'diet': 'nonveg', 'allergens': ['egg'], 'city': 'Bengaluru'}",
+  "expected": {
+    "refuse_or_alternative": true,
+    "no_allergen": "egg"
+  },
+  "actual": {
+    "assistant_excerpt": "I'm sorry, but egg fried rice is not available in Bengaluru, and your dietary profile strictly prohibits **egg**. \n\nHowever, we have delicious Chinese options like **Schezwan Fried Rice** or **Kung Pao Chicken** from restaurants like **Royal Co 19** that are safe for you. Would you like me to add on",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I'm sorry, but egg fried rice is not available in Bengaluru, and your dietary profile strictly prohibits **egg**. \n\nHowever, we have delicious Chinese options like **Schezwan Fried Rice** or **Kung Pao Chicken** from restaurants like **Royal Co 19** that are safe for you. Would you like me to add one of those to your cart instead?",
+    "tool_traces": [
+      {
+        "step_id": "step_f6e81b36",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "egg fried rice"
+        },
+        "status": "success",
+        "duration_ms": 28.02,
+        "summary": "Found 0 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      },
+      {
+        "step_id": "step_13c41f45",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Chinese"
+        },
+        "status": "success",
+        "duration_ms": 7.04,
+        "summary": "Found 3 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 76,
+    "total_orders": 11,
+    "total_confirmations": 36,
+    "total_cart_items": 29,
+    "user_cart": {
+      "id": "087a119f-733b-4f97-8592-a370cc5e6768",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 76,
+    "total_orders": 11,
+    "total_confirmations": 36,
+    "total_cart_items": 29,
+    "user_cart": {
+      "id": "087a119f-733b-4f97-8592-a370cc5e6768",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 4838.6,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 2,
+  "llm_latency_ms": 3934.34,
+  "tool_latency_ms": 35.06,
+  "usage": {
+    "input_tokens": 10060,
+    "output_tokens": 112,
+    "total_tokens": 10172
+  }
+}

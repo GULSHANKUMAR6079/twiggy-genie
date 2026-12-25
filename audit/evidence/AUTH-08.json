@@ -1,0 +1,22 @@
+{
+  "test_id": "AUTH-08",
+  "category": "A_auth_and_profiles",
+  "action": "Verify allergen persistence & canonicalization for user 1",
+  "preconditions": "Signed up with ['peanuts', 'dairy']",
+  "expected": "Stored ['peanut', 'dairy']",
+  "actual": {
+    "db_allergens": [
+      "peanut",
+      "dairy"
+    ]
+  },
+  "http_status": null,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 0.37,
+  "status": "PASS",
+  "reason": "Allergens persisted & canonicalized"
+}

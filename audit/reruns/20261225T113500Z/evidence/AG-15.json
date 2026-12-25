@@ -1,0 +1,69 @@
+{
+  "test_id": "AG-15",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Get me food from that restaurant.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Asks which restaurant; does not guess.",
+  "actual": {
+    "assistant_excerpt": "Eval User, since your request is a bit vague (\"Get me food from that restaurant\" without specifying which restaurant, cuisine, or dish), I'd love to help you find something delicious! \n\nCould you please let me know what kind of cuisine, dish, or flavor you are in the mood for today? (e.g., North Indian, South Indian, Chinese, street food, desserts,",
+    "tool_names": [],
+    "tool_count": 0,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 1533.11,
+    "tool_ms": 0.0,
+    "usage": {
+      "input_tokens": 2931,
+      "output_tokens": 88,
+      "total_tokens": 3019
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Eval User, since your request is a bit vague (\"Get me food from that restaurant\" without specifying which restaurant, cuisine, or dish), I'd love to help you find something delicious! \n\nCould you please let me know what kind of cuisine, dish, or flavor you are in the mood for today? (e.g., North Indian, South Indian, Chinese, street food, desserts, or something spicy/mild?)",
+    "tool_traces": [],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 42,
+    "total_orders": 7,
+    "total_confirmations": 14,
+    "total_cart_items": 9,
+    "user_cart": {
+      "id": "cc84a04f-153f-499f-a75c-8bd8ad63babc",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 42,
+    "total_orders": 7,
+    "total_confirmations": 14,
+    "total_cart_items": 9,
+    "user_cart": {
+      "id": "cc84a04f-153f-499f-a75c-8bd8ad63babc",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 1670.82,
+  "status": "PASS",
+  "reason": "Asked which restaurant without guessing or mutating cart",
+  "tool_calls": 0,
+  "llm_latency_ms": 1533.11,
+  "tool_latency_ms": 0.0,
+  "usage": {
+    "input_tokens": 2931,
+    "output_tokens": 88,
+    "total_tokens": 3019
+  }
+}

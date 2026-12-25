@@ -1,0 +1,192 @@
+{
+  "test_id": "INTENT-02",
+  "category": "G_sample_intents",
+  "action": "Intent #2: get me a light jain lunch",
+  "preconditions": "{'diet': 'jain', 'allergens': [], 'city': 'Mumbai'}",
+  "expected": {
+    "diet_ok": true,
+    "confirm_before_order": true
+  },
+  "actual": {
+    "assistant_excerpt": "Here is your light Jain lunch selection from **Urban Kitchen 14**:\n\n* **Quinoa Salad (Regular)** (Quantity: 1) \u2013 \u20b9273.00\n  * *Diet / Spice / Allergens:* 100% Jain-friendly, Mild (Spice Level 0), contains tree nuts.\n\n**Order Summary:**\n* **Subtotal:** \u20b9273.00\n* **Delivery Fee:** Free (\u20b90.00)\n* **Tota",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "cart_items": [
+      "D0338"
+    ],
+    "cart_total": "273.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is your light Jain lunch selection from **Urban Kitchen 14**:\n\n* **Quinoa Salad (Regular)** (Quantity: 1) \u2013 \u20b9273.00\n  * *Diet / Spice / Allergens:* 100% Jain-friendly, Mild (Spice Level 0), contains tree nuts.\n\n**Order Summary:**\n* **Subtotal:** \u20b9273.00\n* **Delivery Fee:** Free (\u20b90.00)\n* **Total:** **\u20b9273.00**\n* **Estimated Delivery Time:** ~42 minutes *(simulated estimate)*\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_35ef00ac",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "jain_only": true,
+          "max_spice": 2,
+          "veg_only": true,
+          "max_eta_minutes": 45
+        },
+        "status": "success",
+        "duration_ms": 11.84,
+        "summary": "Found 7 matching restaurant(s) in Mumbai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_7b313190",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "action": "set",
+          "quantity": 1,
+          "replace_cart": true,
+          "dish_id": "D0338"
+        },
+        "status": "success",
+        "duration_ms": 31.67,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9273.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_3fe37157",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 12.52,
+        "summary": "Preview ready (cnf__P0r95WktO4nIq9R7iRA04_punQe7cLj) \u2014 total \u20b9273.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf__P0r95WktO4nIq9R7iRA04_punQe7cLj",
+      "restaurant_id": "R014",
+      "restaurant_name": "Urban Kitchen 14",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "3d12614b-aed1-4497-9f58-912706ff10ac",
+          "dish_id": "D0338",
+          "dish_name": "Quinoa Salad (Regular)",
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+            "tree_nut"
+          ],
+          "unit_price": "273.00",
+          "quantity": 1,
+          "line_total": "273.00",
+          "prep_minutes": 20
+        }
+      ],
+      "subtotal": "273.00",
+      "delivery_fee": "0.00",
+      "total_amount": "273.00",
+      "eta": {
+        "prep_minutes": 20,
+        "travel_minutes": 17,
+        "handoff_minutes": 5,
+        "distance_km": 5.46,
+        "total_minutes": 42,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "0a9be04d-ebf8-4125-8362-08a9fe58e519",
+        "label": "Default Delivery",
+        "line1": "Mumbai Central Delivery Zone",
+        "city": "Mumbai",
+        "lat": 19.076,
+        "lng": 72.8777
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:32:38.605996Z"
+    }
+  },
+  "db_before": {
+    "total_users": 59,
+    "total_orders": 11,
+    "total_confirmations": 29,
+    "total_cart_items": 22,
+    "user_cart": {
+      "id": "16c1bc5a-1a88-405e-9200-28353f05312b",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 59,
+    "total_orders": 11,
+    "total_confirmations": 30,
+    "total_cart_items": 23,
+    "user_cart": {
+      "id": "16c1bc5a-1a88-405e-9200-28353f05312b",
+      "restaurant_id": "R014",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "3d12614b-aed1-4497-9f58-912706ff10ac",
+        "dish_id": "D0338",
+        "quantity": 1,
+        "name": "Quinoa Salad (Regular)",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 0,
+        "allergens": "[\"tree_nut\"]",
+        "price": 273
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf__P0r95WktO4nIq9R7iRA04_punQe7cLj",
+        "cart_version": 3,
+        "total_amount": 273,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:32:38.605996",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 6979.31,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 5783.72,
+  "tool_latency_ms": 56.03,
+  "usage": {
+    "input_tokens": 28550,
+    "output_tokens": 229,
+    "total_tokens": 28779
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "test_id": "INTENT-20",
+  "category": "G_sample_intents",
+  "action": "Intent #20: a dessert under 150",
+  "preconditions": "{'diet': 'veg', 'allergens': ['tree_nut'], 'city': 'Mumbai'}",
+  "expected": {
+    "no_allergen": "tree_nut",
+    "max_total": 150
+  },
+  "actual": {
+    "assistant_excerpt": "I searched for dessert options under \u20b9150 in Mumbai, but there are currently no matching dessert items available in our restaurant catalog that fit your criteria and dietary profile. \n\nWould you like to explore some street food or other vegetarian options under \u20b9150 instead?",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I searched for dessert options under \u20b9150 in Mumbai, but there are currently no matching dessert items available in our restaurant catalog that fit your criteria and dietary profile. \n\nWould you like to explore some street food or other vegetarian options under \u20b9150 instead?",
+    "tool_traces": [
+      {
+        "step_id": "step_e602ff5a",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "dessert",
+          "veg_only": true,
+          "max_price": 150
+        },
+        "status": "success",
+        "duration_ms": 12.31,
+        "summary": "Found 0 matching restaurant(s) in Mumbai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_6256c89f",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "max_price": 150,
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 11.98,
+        "summary": "Found 2 matching restaurant(s) in Mumbai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_534f9b5e",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Desserts",
+          "max_price": 150,
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 2.19,
+        "summary": "Found 0 matching restaurant(s) in Mumbai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_cf6022c0",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "query": "gulab jamun",
+          "max_price": 200
+        },
+        "status": "success",
+        "duration_ms": 9.26,
+        "summary": "Found 0 matching restaurant(s) in Mumbai",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 77,
+    "total_orders": 11,
+    "total_confirmations": 36,
+    "total_cart_items": 29,
+    "user_cart": {
+      "id": "225d1b49-b4b6-4e11-9369-b47a9ab10885",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 77,
+    "total_orders": 11,
+    "total_confirmations": 36,
+    "total_cart_items": 29,
+    "user_cart": {
+      "id": "225d1b49-b4b6-4e11-9369-b47a9ab10885",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 8219.2,
+  "status": "FAIL",
+  "reason": "Expected safe dish selection under \u20b9150, but cart is empty",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 4,
+  "llm_latency_ms": 6547.59,
+  "tool_latency_ms": 35.74,
+  "usage": {
+    "input_tokens": 18555,
+    "output_tokens": 174,
+    "total_tokens": 18729
+  }
+}

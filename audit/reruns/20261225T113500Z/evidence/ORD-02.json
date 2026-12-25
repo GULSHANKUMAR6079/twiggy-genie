@@ -1,0 +1,24 @@
+{
+  "test_id": "ORD-02",
+  "category": "F_order_lifecycle",
+  "action": "GET /api/orders/a62aed5a-c7c0-4e10-9b2d-2f3060b0f4d3/track after simulator interval 1",
+  "preconditions": "SIM_*_SECONDS=8",
+  "expected": "status=ACCEPTED, events=['PLACED', 'ACCEPTED']",
+  "actual": {
+    "api_status": "ACCEPTED",
+    "db_status": "ACCEPTED",
+    "db_events": [
+      "PLACED",
+      "ACCEPTED"
+    ]
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 8532.96,
+  "status": "PASS",
+  "reason": "Simulator transitioned cleanly to ACCEPTED"
+}

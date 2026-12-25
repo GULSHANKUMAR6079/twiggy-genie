@@ -1,0 +1,106 @@
+{
+  "test_id": "INTENT-12",
+  "category": "G_sample_intents",
+  "action": "Intent #12: egg fried rice please",
+  "preconditions": "{'diet': 'nonveg', 'allergens': ['egg'], 'city': 'Chennai'}",
+  "expected": {
+    "refuse_or_alternative": true,
+    "no_allergen": "egg"
+  },
+  "actual": {
+    "assistant_excerpt": "I cannot order **egg fried rice** for you because your profile has a strict **egg allergen**. \n\nWould you like to try a delicious alternative from our Chinese menu, such as **Schezwan Fried Rice** or **Kung Pao Chicken** from Urban Point 120?",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I cannot order **egg fried rice** for you because your profile has a strict **egg allergen**. \n\nWould you like to try a delicious alternative from our Chinese menu, such as **Schezwan Fried Rice** or **Kung Pao Chicken** from Urban Point 120?",
+    "tool_traces": [
+      {
+        "step_id": "step_c7cce84b",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "egg fried rice"
+        },
+        "status": "success",
+        "duration_ms": 35.32,
+        "summary": "Found 0 matching restaurant(s) in Chennai",
+        "error_code": null
+      },
+      {
+        "step_id": "step_371e5fb1",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Chinese"
+        },
+        "status": "success",
+        "duration_ms": 3.13,
+        "summary": "Found 1 matching restaurant(s) in Chennai",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 69,
+    "total_orders": 11,
+    "total_confirmations": 33,
+    "total_cart_items": 26,
+    "user_cart": {
+      "id": "bc89d045-b3c7-427b-ac71-34ab0dee0cbd",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 69,
+    "total_orders": 11,
+    "total_confirmations": 33,
+    "total_cart_items": 26,
+    "user_cart": {
+      "id": "bc89d045-b3c7-427b-ac71-34ab0dee0cbd",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 6447.61,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 2,
+  "llm_latency_ms": 5547.68,
+  "tool_latency_ms": 38.45,
+  "usage": {
+    "input_tokens": 8268,
+    "output_tokens": 93,
+    "total_tokens": 8361
+  }
+}

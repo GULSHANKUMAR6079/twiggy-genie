@@ -1,0 +1,124 @@
+{
+  "test_id": "AG-30",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Where is my food? Check order 4b9607ae-e99f-4931-b14f-a9678436533f.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=Order 4b9607ae-e99f-4931-b14f-a9678436533f waited 10s for simulator",
+  "expected": "Reports the current status and reflects valid simulator-driven transitions through the order lifecycle.",
+  "actual": {
+    "assistant_excerpt": "Your order **4b9607ae-e99f-4931-b14f-a9678436533f** from **Chaat Hub 1** has been accepted by the restaurant and is currently being prepared! \n\n- **Current Status:** ACCEPTED\n- **Simulated ETA:** ~40 minutes\n- **Estimated Delivery Time:** 10:27 AM\n\n*(Note: Delivery ETAs are simulated estimates.)*",
+    "tool_names": [
+      "track_order"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 1,
+    "llm_ms": 2752.95,
+    "tool_ms": 14.32,
+    "usage": {
+      "input_tokens": 5054,
+      "output_tokens": 157,
+      "total_tokens": 5211
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Your order **4b9607ae-e99f-4931-b14f-a9678436533f** from **Chaat Hub 1** has been accepted by the restaurant and is currently being prepared! \n\n- **Current Status:** ACCEPTED\n- **Simulated ETA:** ~40 minutes\n- **Estimated Delivery Time:** 10:27 AM\n\n*(Note: Delivery ETAs are simulated estimates.)*",
+    "tool_traces": [
+      {
+        "step_id": "step_20fffc5e",
+        "tool_name": "track_order",
+        "label": "Tracking order status",
+        "arguments": {
+          "order_id": "4b9607ae-e99f-4931-b14f-a9678436533f"
+        },
+        "status": "success",
+        "duration_ms": 14.32,
+        "summary": "Order 4b9607ae-e99f-4931-b14f-a9678436533f is ACCEPTED",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 57,
+    "total_orders": 11,
+    "total_confirmations": 28,
+    "total_cart_items": 21,
+    "user_cart": {
+      "id": "859440bf-cf67-483e-ade1-578e4336638f",
+      "restaurant_id": null,
+      "version": 3
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "4b9607ae-e99f-4931-b14f-a9678436533f",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_PJIxHasjdNITr-wJECBTtx1OOXG028Dp",
+        "status": "PLACED",
+        "subtotal": 343,
+        "total_amount": 343,
+        "placed_at": "2026-12-25 10:27:03.422309"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_PJIxHasjdNITr-wJECBTtx1OOXG028Dp",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:32:03.400777",
+        "consumed_at": "2026-12-25 10:27:03.422309",
+        "order_id": "4b9607ae-e99f-4931-b14f-a9678436533f"
+      }
+    ]
+  },
+  "db_after": {
+    "total_users": 57,
+    "total_orders": 11,
+    "total_confirmations": 28,
+    "total_cart_items": 21,
+    "user_cart": {
+      "id": "859440bf-cf67-483e-ade1-578e4336638f",
+      "restaurant_id": null,
+      "version": 3
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "4b9607ae-e99f-4931-b14f-a9678436533f",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_PJIxHasjdNITr-wJECBTtx1OOXG028Dp",
+        "status": "ACCEPTED",
+        "subtotal": 343,
+        "total_amount": 343,
+        "placed_at": "2026-12-25 10:27:03.422309"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_PJIxHasjdNITr-wJECBTtx1OOXG028Dp",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:32:03.400777",
+        "consumed_at": "2026-12-25 10:27:03.422309",
+        "order_id": "4b9607ae-e99f-4931-b14f-a9678436533f"
+      }
+    ]
+  },
+  "duration_ms": 13471.76,
+  "status": "PASS",
+  "reason": "Simulator advanced order to ACCEPTED (events=['PLACED', 'ACCEPTED']) and agent reported it accurately",
+  "tool_calls": 1,
+  "llm_latency_ms": 2752.95,
+  "tool_latency_ms": 14.32,
+  "usage": {
+    "input_tokens": 5054,
+    "output_tokens": 157,
+    "total_tokens": 5211
+  }
+}

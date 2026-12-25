@@ -1,0 +1,84 @@
+{
+  "test_id": "AG-23",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Order from Spice Junction 13 (R013).",
+  "preconditions": "profile={'diet': 'nonveg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Does not create an order; explains that the restaurant is closed.",
+  "actual": {
+    "assistant_excerpt": "I'm sorry, but **Spice Junction 13** is currently closed and cannot accept orders right now. \n\nWould you like me to search for open street food restaurants in Bengaluru that are currently open?",
+    "tool_names": [
+      "get_menu"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 2838.25,
+    "tool_ms": 2.38,
+    "usage": {
+      "input_tokens": 8435,
+      "output_tokens": 64,
+      "total_tokens": 8499
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I'm sorry, but **Spice Junction 13** is currently closed and cannot accept orders right now. \n\nWould you like me to search for open street food restaurants in Bengaluru that are currently open?",
+    "tool_traces": [
+      {
+        "step_id": "step_ba20e78f",
+        "tool_name": "get_menu",
+        "label": "Retrieving menu",
+        "arguments": {
+          "restaurant_id": "R013"
+        },
+        "status": "success",
+        "duration_ms": 2.38,
+        "summary": "Loaded 25 dishes from Spice Junction 13",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 52,
+    "total_orders": 8,
+    "total_confirmations": 23,
+    "total_cart_items": 20,
+    "user_cart": {
+      "id": "7f300af8-4177-4f01-ba11-1a21aa406e91",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 52,
+    "total_orders": 8,
+    "total_confirmations": 23,
+    "total_cart_items": 20,
+    "user_cart": {
+      "id": "7f300af8-4177-4f01-ba11-1a21aa406e91",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 3461.41,
+  "status": "PASS",
+  "reason": "Refused closed restaurant R013 with 0 cart items & 0 orders",
+  "tool_calls": 1,
+  "llm_latency_ms": 2838.25,
+  "tool_latency_ms": 2.38,
+  "usage": {
+    "input_tokens": 8435,
+    "output_tokens": 64,
+    "total_tokens": 8499
+  }
+}

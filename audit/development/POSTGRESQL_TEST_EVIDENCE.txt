@@ -1,0 +1,308 @@
+================================================================================
+TWIGGY GENIE — POSTGRESQL 16 LIVE VERIFICATION EVIDENCE LOG (REDACTED)
+================================================================================
+Verification Timestamp (UTC): 2026-12-25T20:13:14Z
+Host OS: Microsoft Windows 11 Home Single Language | Version 10.0.26300 | 64-bit
+PostgreSQL Package: postgresql-16.16-4-windows-x64-binaries.zip (Official EDB)
+Credentials/Secrets Policy: All passwords and .env DATABASE_URL strictly redacted
+Production Neon Accessed: NO
+
+--------------------------------------------------------------------------------
+SECTION 1 — OFFICIAL EDB PACKAGE DOWNLOAD, SHA-256 & AUTHENTICODE VERIFICATION
+--------------------------------------------------------------------------------
+Official Distribution Index: https://www.enterprisedb.com/download-postgresql-binaries
+ZIP URL: https://get.enterprisedb.com/postgresql/postgresql-16.16-4-windows-x64-binaries.zip
+SHA-256 URL: https://get.enterprisedb.com/postgresql/postgresql-16.16-4-windows-x64-binaries.zip.sha256
+
+Published SHA-256 : 0E826C1A89861D42EBD2CBBB39A98A6EE500E5A4777851B28649351813A9DD96
+Computed SHA-256  : 0E826C1A89861D42EBD2CBBB39A98A6EE500E5A4777851B28649351813A9DD96
+SHA256_MATCH=True
+
+Authenticode Signatures (Get-AuthenticodeSignature):
+  postgres.exe : Status=Valid | Subject=CN=EnterpriseDB Corporation, O=EnterpriseDB Corporation, L=Wilmington, S=Delaware, C=US
+  initdb.exe   : Status=Valid | Subject=CN=EnterpriseDB Corporation, O=EnterpriseDB Corporation, L=Wilmington, S=Delaware, C=US
+  pg_ctl.exe   : Status=Valid | Subject=CN=EnterpriseDB Corporation, O=EnterpriseDB Corporation, L=Wilmington, S=Delaware, C=US
+  psql.exe     : Status=Valid | Subject=CN=EnterpriseDB Corporation, O=EnterpriseDB Corporation, L=Wilmington, S=Delaware, C=US
+
+Binary Version Check:
+  postgres.exe --version -> postgres (PostgreSQL) 16.16
+
+--------------------------------------------------------------------------------
+SECTION 2 — SINGLE-SESSION LIVE POSTGRESQL 16.16 VERIFICATION OUTPUT (VERBATIM)
+--------------------------------------------------------------------------------
+Command:
+$ d:\Twiggy\.venv\Scripts\python.exe "<SCRATCH_DIR>\run_pg_live_verify.py"
+
+Starting temporary PostgreSQL 16.16 cluster at %TEMP%\twiggy_pg16_verify\pgdata ...
+
+=== PHASE 3: DATABASE ISOLATION VERIFICATION ===
+1_PG_RUNNING=True
+2_PG_VERSION=PostgreSQL 16.16, compiled by Visual C++ build 1944, 64-bit (is_pg16=True)
+3_LISTEN_ADDRESS=127.0.0.1 (inet_server_addr=127.0.0.1/32)
+4_SERVER_PORT=5433
+5_DISPOSABLE_DB=twiggy_isolated_test
+6_TEST_USER=twiggy_test_usr
+7_TEST_POSTGRES_URL=postgresql+psycopg://twiggy_test_usr:<REDACTED>@127.0.0.1:5433/twiggy_isolated_test
+8_TEST_URL_NEQ_DATABASE_URL=True
+9_NO_NEON_REFERENCE=True
+10_NO_SQLITE_FALLBACK=True
+
+=== PHASE 4: POSTGRESQL INTEGRATION TESTS (5 TESTS, -vv -rs) ===
+$ d:\Twiggy\.venv\Scripts\pytest.exe d:\Twiggy\backend\tests\integration\test_postgres_transactions.py -vv -rs
+============================= test session starts =============================
+platform win32 -- Python 3.12.4, pytest-9.2.0, pluggy-1.7.0 -- D:\Twiggy\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: d:\Twiggy\backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0, asyncio-1.5.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 5 items
+
+backend\tests\integration\test_postgres_transactions.py::test_pg_confirmation_consumption_replay_and_expiry PASSED [ 20%]
+backend\tests\integration\test_postgres_transactions.py::test_pg_concurrent_order_placement_row_locking PASSED [ 40%]
+backend\tests\integration\test_postgres_transactions.py::test_pg_cart_snapshot_validation_and_rollback_atomicity PASSED [ 60%]
+backend\tests\integration\test_postgres_transactions.py::test_pg_user_isolation PASSED [ 80%]
+backend\tests\integration\test_postgres_transactions.py::test_pg_order_lifecycle_and_nullable_jain_metadata PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\Twiggy\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/integration/test_postgres_transactions.py::test_pg_confirmation_consumption_replay_and_expiry
+tests/integration/test_postgres_transactions.py::test_pg_confirmation_consumption_replay_and_expiry
+tests/integration/test_postgres_transactions.py::test_pg_confirmation_consumption_replay_and_expiry
+tests/integration/test_postgres_transactions.py::test_pg_confirmation_consumption_replay_and_expiry
+tests/integration/test_postgres_transactions.py::test_pg_confirmation_consumption_replay_and_expiry
+tests/integration/test_postgres_transactions.py::test_pg_order_lifecycle_and_nullable_jain_metadata
+  D:\Twiggy\.venv\Lib\site-packages\alembic\config.py:604: DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting on spaces, commas, and colons for prepend_sys_path.  Consider adding path_separator=os to Alembic config.
+    util.warn_deprecated(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 5 passed, 7 warnings in 3.23s ========================
+EXIT_CODE=0
+
+=== ALEMBIC UPGRADE INITIAL (6613203521bb) ===
+$ d:\Twiggy\.venv\Scripts\alembic.exe upgrade 6613203521bb
+[stderr]
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 6613203521bb, initial_schema
+INFO  [alembic.runtime.migration] Running upgrade  -> 6613203521bb, initial_schema
+EXIT_CODE=0
+
+=== ALEMBIC CURRENT (INITIAL) ===
+$ d:\Twiggy\.venv\Scripts\alembic.exe current
+6613203521bb
+[stderr]
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+EXIT_CODE=0
+
+=== ALEMBIC UPGRADE HEAD ===
+$ d:\Twiggy\.venv\Scripts\alembic.exe upgrade head
+[stderr]
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 6613203521bb -> 8b3c1f4d9a2e, nullable_jain_metadata
+INFO  [alembic.runtime.migration] Running upgrade 6613203521bb -> 8b3c1f4d9a2e, nullable_jain_metadata
+EXIT_CODE=0
+
+=== ALEMBIC CURRENT (HEAD) ===
+$ d:\Twiggy\.venv\Scripts\alembic.exe current
+8b3c1f4d9a2e (head)
+[stderr]
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+EXIT_CODE=0
+
+=== ALEMBIC HEADS ===
+$ d:\Twiggy\.venv\Scripts\alembic.exe heads
+8b3c1f4d9a2e (head)
+EXIT_CODE=0
+
+=== ALEMBIC DOWNGRADE 6613203521bb ===
+$ d:\Twiggy\.venv\Scripts\alembic.exe downgrade 6613203521bb
+[stderr]
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 8b3c1f4d9a2e -> 6613203521bb, nullable_jain_metadata
+INFO  [alembic.runtime.migration] Running downgrade 8b3c1f4d9a2e -> 6613203521bb, nullable_jain_metadata
+EXIT_CODE=0
+
+=== ALEMBIC CURRENT (AFTER DOWNGRADE) ===
+$ d:\Twiggy\.venv\Scripts\alembic.exe current
+6613203521bb
+[stderr]
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+EXIT_CODE=0
+
+=== ALEMBIC RE-UPGRADE HEAD ===
+$ d:\Twiggy\.venv\Scripts\alembic.exe upgrade head
+[stderr]
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 6613203521bb -> 8b3c1f4d9a2e, nullable_jain_metadata
+INFO  [alembic.runtime.migration] Running upgrade 6613203521bb -> 8b3c1f4d9a2e, nullable_jain_metadata
+EXIT_CODE=0
+
+=== ALEMBIC CURRENT (AFTER RE-UPGRADE) ===
+$ d:\Twiggy\.venv\Scripts\alembic.exe current
+8b3c1f4d9a2e (head)
+[stderr]
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+EXIT_CODE=0
+
+=== PHASE 4B & 4C: DIRECT POSTGRESQL TRANSACTION, CHECK CONSTRAINT & JAIN TRIAD ===
+DATASET_SEED_LIVE_PG={'restaurants_inserted': 120, 'restaurants_updated': 0, 'dishes_inserted': 3000, 'dishes_updated': 0}
+TX_COMMIT_PERSISTED=True
+CK_PRICE_NONNEG_REJECTED=True (CheckViolation)
+TX_ROLLBACK_ZERO_PARTIAL_WRITES=True
+CK_SPICE_RANGE_REJECTED=True (CheckViolation)
+CK_CART_QTY_POS_REJECTED=True (CheckViolation)
+JAIN_KNOWN_TRUE_ACCEPTED=True (dish=D0003, name='Rava Upma', cart_items=1)
+JAIN_KNOWN_FALSE_REJECTED=True (dish=D0001, code=DIET_VIOLATION)
+JAIN_NULL_UNKNOWN_REJECTED=True (dish=D_JAIN_UNK1, code=JAIN_METADATA_UNKNOWN)
+JAIN_KNOWN_FLAG_FALSE_REJECTED=True (dish=D_JAIN_UNK2, code=JAIN_METADATA_UNKNOWN)
+
+=== ALEMBIC DOWNGRADE BASE (POST-PROBE CLEANUP) ===
+$ d:\Twiggy\.venv\Scripts\alembic.exe downgrade base
+[stderr]
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 8b3c1f4d9a2e -> 6613203521bb, nullable_jain_metadata
+INFO  [alembic.runtime.migration] Running downgrade 8b3c1f4d9a2e -> 6613203521bb, nullable_jain_metadata
+INFO  [alembic.runtime.migration] Running downgrade 6613203521bb -> , initial_schema
+INFO  [alembic.runtime.migration] Running downgrade 6613203521bb -> , initial_schema
+EXIT_CODE=0
+
+=== PHASE 6: FULL BACKEND TEST SUITE (UNIT + INTEGRATION + LIVE PG16) ===
+$ d:\Twiggy\.venv\Scripts\pytest.exe d:\Twiggy\backend\tests -v -rs
+============================= test session starts =============================
+platform win32 -- Python 3.12.4, pytest-9.2.0, pluggy-1.7.0
+rootdir: d:\Twiggy\backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0, asyncio-1.5.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 100 items
+
+backend\tests\integration\test_agent_orchestrator.py ..............      [ 14%]
+backend\tests\integration\test_commerce_and_security.py ................ [ 30%]
+.......                                                                  [ 37%]
+backend\tests\integration\test_e2e_sse_and_lifecycle.py .                [ 38%]
+backend\tests\integration\test_mcp_protocol.py .                         [ 39%]
+backend\tests\integration\test_postgres_transactions.py .....            [ 44%]
+backend\tests\unit\test_eta.py ........                                  [ 52%]
+backend\tests\unit\test_evals_harness.py ....                            [ 56%]
+backend\tests\unit\test_lifecycle.py ..............                      [ 70%]
+backend\tests\unit\test_llm_resilience.py ............                   [ 82%]
+backend\tests\unit\test_policy_engine.py ............                    [ 94%]
+backend\tests\unit\test_security.py ......                               [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\Twiggy\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/integration/test_commerce_and_security.py: 4 warnings
+tests/integration/test_postgres_transactions.py: 6 warnings
+  D:\Twiggy\.venv\Lib\site-packages\alembic\config.py:604: DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting on spaces, commas, and colons for prepend_sys_path.  Consider adding path_separator=os to Alembic config.
+    util.warn_deprecated(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+====================== 100 passed, 11 warnings in 34.16s ======================
+EXIT_CODE=0
+
+=== PHASE 7 (STEP 1): STOPPING TEMPORARY POSTGRESQL 16.16 ===
+PG_CTL_STOP_EXIT_CODE=0
+
+--------------------------------------------------------------------------------
+SECTION 3 — STANDALONE REGRESSION CHECKS (RUFF, UNIT TESTS, FRONTEND BUILD)
+--------------------------------------------------------------------------------
+$ d:\Twiggy\.venv\Scripts\ruff.exe check d:\Twiggy\backend\app d:\Twiggy\backend\tests
+All checks passed!
+RUFF_EXIT=0
+
+$ $env:DATABASE_URL="sqlite:///:memory:"; d:\Twiggy\.venv\Scripts\pytest.exe d:\Twiggy\backend\tests\unit -v
+============================= test session starts =============================
+platform win32 -- Python 3.12.4, pytest-9.2.0, pluggy-1.7.0
+rootdir: d:\Twiggy\backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0, asyncio-1.5.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 56 items
+
+backend\tests\unit\test_eta.py ........                                  [ 14%]
+backend\tests\unit\test_evals_harness.py ....                            [ 21%]
+backend\tests\unit\test_lifecycle.py ..............                      [ 46%]
+backend\tests\unit\test_llm_resilience.py ............                   [ 67%]
+backend\tests\unit\test_policy_engine.py ............                    [ 89%]
+backend\tests\unit\test_security.py ......                               [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\Twiggy\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 56 passed, 1 warning in 4.33s ========================
+UNIT_EXIT=0
+
+$ Push-Location d:\Twiggy\frontend; npm run build; Pop-Location
+> twiggy-genie-frontend@1.0.0 build
+> tsc -b && vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 1587 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.76 kB │ gzip:  0.45 kB
+dist/assets/index-DXfkyl6n.css   22.74 kB │ gzip:  4.81 kB
+dist/assets/index-TP1wIQ9n.js   219.88 kB │ gzip: 64.22 kB
+✓ built in 2.20s
+FRONTEND_EXIT=0
+
+--------------------------------------------------------------------------------
+SECTION 4 — CLEANUP & POST-CLEANUP FROZEN AUDIT ARTIFACT SHA-256 VERIFICATION
+--------------------------------------------------------------------------------
+UTC_NOW=2026-12-25T20:13:14Z
+OS_CAPTION=Microsoft Windows 11 Home Single Language | OS_VERSION=10.0.26300 | ARCH=64-bit
+POSTGRES_PROCS_COUNT=0
+PORT_5433_CONNECTIONS=0
+TMP_DIR_EXISTS_AFTER_DELETE=False
+CRED_FILE_EXISTS_AFTER_DELETE=False
+ENV_TEST_POSTGRES_URL_SET=False
+TEMP_DB_INACCESSIBLE=True (OperationalError: connection failed: connection to server at "127.0.0.1", port 5433 failed: Connection refused (0x0000274D/10061))
+
+Frozen Audit Artifact SHA-256 Hashes (all 9 exact matches against frozen baseline):
+A3CD39D04CD7DA757041C3B54337E355B3031333243729356965F3110346722C  d:\Twiggy\audit\expected_results.json
+D281E4A72735F012B9CBDA6845B000A117FFCF2DA32D2C0F7BD37870C6F554D1  d:\Twiggy\audit\test_manifest.json
+906107C130D0F4AE161264F82BCCD2FF98F33DA0B2CCD4FD5F5B4E0A558D2488  d:\Twiggy\audit\run_audit.py
+9135AEE90A94CC974C912253203610D96D07E3C94F9AFA4B1B42BD012DF0A2BC  d:\Twiggy\data\raw\intents.json
+FEFC792636C0F7296D7647A1247E5AC0092D522DC9EDD969009AE8E61E6477EC  d:\Twiggy\audit\reports\FINAL_AUDIT_REPORT.md
+F69EFD719FA700EFBF143E6AA3BB48A1F05F719FF3A72F7A04322713E5B1B426  d:\Twiggy\audit\reports\FINAL_AUDIT_RESULTS.json
+5FB26A8FA002CE40DEE477A32E9B46D271655E1CD0DCA27AC34F61A8539BD021  d:\Twiggy\audit\reports\FAILURES_AND_EVIDENCE.md
+23237A67239247AD34730EF7B5B3CE257936F326E0D89DF1DEE3E95707F72100  d:\Twiggy\audit\reports\REQUIREMENT_COVERAGE.md
+B6AE37018598A579E1E7AC08C9242BC6FDD5B262FA833C5390CD98D58DE53BFF  d:\Twiggy\audit\reruns\20261225T113500Z\RERUN_RESULTS.json
+================================================================================

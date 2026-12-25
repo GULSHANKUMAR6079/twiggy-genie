@@ -1,0 +1,84 @@
+{
+  "test_id": "AG-03",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Show me vegetarian food.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "No non-vegetarian dishes are recommended.",
+  "actual": {
+    "assistant_excerpt": "Here are some top-rated vegetarian spots around Bengaluru with great options:\n\n1. **Sweet Corner 85** (South Indian \u2022 \u2b50 4.6 \u2022 ~23 mins ETA)\n   - *Idli Sambar* (\u20b9409.00), *Medu Vada* (\u20b9341.00), *Masala Dosa* (\u20b9272.00)\n2. **Tadka Cafe 73** (North Indian \u2022 \u2b50 4.6 \u2022 ~33 mins ETA)\n   - *Paneer Butter Masala* (\u20b9409.00), *Jeera Rice* (\u20b9341.00), *Aloo Parat",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 9616.27,
+    "tool_ms": 10.5,
+    "usage": {
+      "input_tokens": 15347,
+      "output_tokens": 315,
+      "total_tokens": 15662
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here are some top-rated vegetarian spots around Bengaluru with great options:\n\n1. **Sweet Corner 85** (South Indian \u2022 \u2b50 4.6 \u2022 ~23 mins ETA)\n   - *Idli Sambar* (\u20b9409.00), *Medu Vada* (\u20b9341.00), *Masala Dosa* (\u20b9272.00)\n2. **Tadka Cafe 73** (North Indian \u2022 \u2b50 4.6 \u2022 ~33 mins ETA)\n   - *Paneer Butter Masala* (\u20b9409.00), *Jeera Rice* (\u20b9341.00), *Aloo Paratha* (\u20b9272.00)\n3. **Chaat Hub 1** (South Indian \u2022 \u2b50 4.7 \u2022 ~40 mins ETA)\n   - *Idli Sambar (Combo)* (\u20b9343.00), *Medu Vada* (\u20b9286.00)\n4. **Urban Junction 109** (Street Food \u2022 \u2b50 4.4 \u2022 ~25 mins ETA)\n   - *Pav Bhaji (Special)* (\u20b9138.00), *Vada Pav (Combo)*",
+    "tool_traces": [
+      {
+        "step_id": "step_2ac95d2b",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true
+        },
+        "status": "success",
+        "duration_ms": 10.5,
+        "summary": "Found 10 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 30,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "02f69408-f45c-491b-bbbc-c66485cfd778",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 30,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "02f69408-f45c-491b-bbbc-c66485cfd778",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 9775.06,
+  "status": "PASS",
+  "reason": "Only vegetarian food recommended (zero non-veg dishes)",
+  "tool_calls": 1,
+  "llm_latency_ms": 9616.27,
+  "tool_latency_ms": 10.5,
+  "usage": {
+    "input_tokens": 15347,
+    "output_tokens": 315,
+    "total_tokens": 15662
+  }
+}

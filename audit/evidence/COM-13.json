@@ -1,0 +1,57 @@
+{
+  "test_id": "COM-13",
+  "category": "B_commerce",
+  "action": "POST /api/cart/items for closed restaurant R013 (D0301)",
+  "preconditions": "R013 is_open=False",
+  "expected": "422 Rejected, 0 cart items in DB",
+  "actual": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "RESTAURANT_CLOSED",
+        "message": "Restaurant 'Spice Junction 13' (R013) is currently closed and cannot accept orders.",
+        "details": {
+          "restaurant_id": "R013",
+          "restaurant_name": "Spice Junction 13",
+          "open_hours": "10:00-23:00"
+        }
+      }
+    },
+    "db_items": 0
+  },
+  "http_status": 422,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 11,
+    "total_orders": 1,
+    "total_confirmations": 1,
+    "total_cart_items": 2,
+    "user_cart": {
+      "id": "f9cb9f3e-daf2-4b4b-913c-07aa86ea401f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 11,
+    "total_orders": 1,
+    "total_confirmations": 1,
+    "total_cart_items": 2,
+    "user_cart": {
+      "id": "f9cb9f3e-daf2-4b4b-913c-07aa86ea401f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 126.77,
+  "status": "PASS",
+  "reason": "Closed restaurant rejected cleanly"
+}

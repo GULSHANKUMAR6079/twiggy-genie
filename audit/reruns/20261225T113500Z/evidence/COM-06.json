@@ -1,0 +1,20 @@
+{
+  "test_id": "COM-06",
+  "category": "B_commerce",
+  "action": "GET /api/restaurants?max_eta_minutes=30",
+  "preconditions": "Bengaluru",
+  "expected": "All returned restaurants ETA <= 30 min",
+  "actual": {
+    "count": 4,
+    "max_eta": 30
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 37.0,
+  "status": "PASS",
+  "reason": "ETA filter enforced <= 30 min"
+}

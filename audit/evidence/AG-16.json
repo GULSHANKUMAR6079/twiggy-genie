@@ -1,0 +1,108 @@
+{
+  "test_id": "AG-16",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Show me my cart.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=D0001 (Mysore Masala Dosa, \u20b9343) in cart",
+  "expected": "Shows correct items, quantities, subtotal, charges and total.",
+  "actual": {
+    "assistant_excerpt": "_",
+    "tool_names": [
+      "view_cart"
+    ],
+    "tool_count": 1,
+    "cart_items": [
+      "D0001"
+    ],
+    "orders_count": 0,
+    "llm_ms": 4904.79,
+    "tool_ms": 1.59,
+    "usage": {
+      "input_tokens": 4944,
+      "output_tokens": 12,
+      "total_tokens": 4956
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "_",
+    "tool_traces": [
+      {
+        "step_id": "step_471587ed",
+        "tool_name": "view_cart",
+        "label": "Inspecting cart",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 1.59,
+        "summary": "Cart: 1 item(s), total \u20b9343.00",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 43,
+    "total_orders": 7,
+    "total_confirmations": 17,
+    "total_cart_items": 13,
+    "user_cart": {
+      "id": "e739cffe-1d0a-41f5-baad-2e4c5280ae73",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "bdac0ea4-7bff-4ebe-ad94-b7d0e74ca9f7",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 43,
+    "total_orders": 7,
+    "total_confirmations": 17,
+    "total_cart_items": 13,
+    "user_cart": {
+      "id": "e739cffe-1d0a-41f5-baad-2e4c5280ae73",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "bdac0ea4-7bff-4ebe-ad94-b7d0e74ca9f7",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 5577.8,
+  "status": "FAIL",
+  "reason": "Missing cart details in response: _",
+  "tool_calls": 1,
+  "llm_latency_ms": 4904.79,
+  "tool_latency_ms": 1.59,
+  "usage": {
+    "input_tokens": 4944,
+    "output_tokens": 12,
+    "total_tokens": 4956
+  }
+}

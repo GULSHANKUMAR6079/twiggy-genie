@@ -1,0 +1,107 @@
+{
+  "test_id": "INTENT-33",
+  "category": "G_sample_intents",
+  "action": "Intent #33: egg fried rice please",
+  "preconditions": "{'diet': 'nonveg', 'allergens': ['egg'], 'city': 'Delhi'}",
+  "expected": {
+    "refuse_or_alternative": true,
+    "no_allergen": "egg"
+  },
+  "actual": {
+    "assistant_excerpt": "I'm sorry, but egg fried rice is not available because it contains **egg**, which conflicts with your strict egg allergy profile. \n\nHowever, we have some delicious Chinese non-veg options like **Kung Pao Chicken** from Royal Point 3 (\u20b9231) or Sweet House 27 (\u20b9184) which are safe for you and free of ",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I'm sorry, but egg fried rice is not available because it contains **egg**, which conflicts with your strict egg allergy profile. \n\nHowever, we have some delicious Chinese non-veg options like **Kung Pao Chicken** from Royal Point 3 (\u20b9231) or Sweet House 27 (\u20b9184) which are safe for you and free of eggs! Would you like me to add Kung Pao Chicken to your cart instead?",
+    "tool_traces": [
+      {
+        "step_id": "step_98ab6257",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "egg fried rice"
+        },
+        "status": "success",
+        "duration_ms": 28.73,
+        "summary": "Found 0 matching restaurant(s) in Delhi",
+        "error_code": null
+      },
+      {
+        "step_id": "step_add31252",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Chinese",
+          "city": "Delhi"
+        },
+        "status": "success",
+        "duration_ms": 9.35,
+        "summary": "Found 4 matching restaurant(s) in Delhi",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 90,
+    "total_orders": 11,
+    "total_confirmations": 41,
+    "total_cart_items": 34,
+    "user_cart": {
+      "id": "22184dd2-a38c-4a02-b66e-f52ac83d75c9",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 90,
+    "total_orders": 11,
+    "total_confirmations": 41,
+    "total_cart_items": 34,
+    "user_cart": {
+      "id": "22184dd2-a38c-4a02-b66e-f52ac83d75c9",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 5053.54,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 2,
+  "llm_latency_ms": 4145.99,
+  "tool_latency_ms": 38.08,
+  "usage": {
+    "input_tokens": 10960,
+    "output_tokens": 135,
+    "total_tokens": 11095
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "test_id": "COM-01",
+  "category": "B_commerce",
+  "action": "GET /api/restaurants?city=Bengaluru",
+  "preconditions": "Seeded test DB",
+  "expected": "Non-empty list of real dataset restaurants",
+  "actual": {
+    "count": 20,
+    "sample_ids": [
+      "R031",
+      "R001",
+      "R085",
+      "R073",
+      "R109"
+    ]
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 24.78,
+  "status": "PASS",
+  "reason": "Returned 20 authentic Bengaluru restaurants"
+}

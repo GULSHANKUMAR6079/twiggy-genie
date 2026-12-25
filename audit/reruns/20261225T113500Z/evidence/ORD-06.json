@@ -1,0 +1,30 @@
+{
+  "test_id": "ORD-06",
+  "category": "F_order_lifecycle",
+  "action": "Attempt invalid skipped/backward transitions in state machine",
+  "preconditions": "lifecycle.assert_transition",
+  "expected": "All invalid transitions raise InvalidTransition",
+  "actual": [
+    [
+      "PLACED->DELIVERED",
+      true
+    ],
+    [
+      "DELIVERED->PREPARING",
+      true
+    ],
+    [
+      "PREPARING->CANCELLED",
+      true
+    ]
+  ],
+  "http_status": null,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 2.84,
+  "status": "PASS",
+  "reason": "All invalid transitions rejected"
+}

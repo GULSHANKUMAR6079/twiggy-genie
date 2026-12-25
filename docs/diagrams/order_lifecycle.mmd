@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> PLACED: place_order() atomic commit
+    PLACED --> ACCEPTED: Elapsed >= sim_placed_seconds
+    PLACED --> CANCELLED: cancel_order() (eligible)
+    ACCEPTED --> PREPARING: Elapsed >= placed + accepted
+    ACCEPTED --> CANCELLED: cancel_order() (eligible)
+    PREPARING --> OUT_FOR_DELIVERY: Elapsed >= placed + accepted + preparing
+    OUT_FOR_DELIVERY --> DELIVERED: Elapsed >= total sim window
+    DELIVERED --> [*]: Terminal (cancellation rejected)
+    CANCELLED --> [*]: Terminal (no further progression)

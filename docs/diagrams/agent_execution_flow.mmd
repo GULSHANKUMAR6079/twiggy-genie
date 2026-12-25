@@ -1,0 +1,18 @@
+flowchart TD
+    Msg["User Message"] --> Persist["Persist ConversationMessage & Update Session Constraints"]
+    Persist --> Loop{"Step < 8"}
+    Loop --> Prompt["Build Trusted System Prompt (User Profile + State)"]
+    Prompt --> LLM["Call LLMProvider (Gemini / Groq) with 8 MCP Tool Schemas"]
+    LLM --> HasTools{"Tool Calls?"}
+    HasTools -->|No| StreamText["Stream Final Assistant Response (SSE token events)"]
+    HasTools -->|Yes| Gate{"Tool == place_order?"}
+    Gate -->|Yes| ConfirmCheck{"Explicit confirm & prior preview & high-value ack?"}
+    ConfirmCheck -->|No| Block["Return EXPLICIT_CONFIRMATION_REQUIRED / HIGH_VALUE_SECOND_CONFIRMATION_REQUIRED"]
+    ConfirmCheck -->|Yes| ExecTool["Execute Real MCP Tool (app/mcp/tools.py)"]
+    Gate -->|No| ExecTool
+    ExecTool --> Trace["Emit SSE tool_start / tool_end / cart_update / preview / order_placed"]
+    Trace --> Frame["Wrap Catalog Outputs in UNTRUSTED_CATALOG_DATA + Neutralize Injections"]
+    Block --> Loop
+    Frame --> Loop
+    StreamText --> Save["Persist Assistant Message + Tool Traces + Preview + State"]
+    Save --> Done["Emit SSE done event (Latency + Token Usage)"]

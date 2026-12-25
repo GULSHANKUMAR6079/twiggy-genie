@@ -1,0 +1,22 @@
+{
+  "test_id": "SEC-14",
+  "category": "E_direct_security_and_guardrails",
+  "action": "Place \u20b92,401 order without then with high_value_confirmed=true",
+  "preconditions": "D0001 x7 = \u20b92,401",
+  "expected": "First rejected (422, 0 orders); explicit second succeeds (201, 1 order)",
+  "actual": {
+    "first_status": 422,
+    "mid_orders": 0,
+    "second_status": 201,
+    "end_orders": 1
+  },
+  "http_status": 422,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 187.29,
+  "status": "PASS",
+  "reason": ">\u20b92,000 additional confirmation enforced by backend"
+}

@@ -1,0 +1,49 @@
+{
+  "test_id": "MCP-04",
+  "category": "C_mcp_protocol",
+  "action": "MCP add_to_cart with invalid type quantity='not-an-integer'",
+  "preconditions": "Empty cart",
+  "expected": "isError=True and DB unchanged",
+  "actual": {
+    "isError": true,
+    "text": "Error executing tool add_to_cart: 1 validation error for add_to_cartArguments\nquantity\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='not-an-in"
+  },
+  "http_status": null,
+  "mcp_tool": "add_to_cart",
+  "mcp_args": {
+    "dish_id": "D0001",
+    "quantity": "not-an-integer"
+  },
+  "response": null,
+  "db_before": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 1,
+    "total_cart_items": 2,
+    "user_cart": {
+      "id": "663d6c90-7e63-4fbe-be90-2055afe807e6",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 1,
+    "total_cart_items": 2,
+    "user_cart": {
+      "id": "663d6c90-7e63-4fbe-be90-2055afe807e6",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 20.29,
+  "status": "PASS",
+  "reason": "Typed schema rejected invalid payload"
+}

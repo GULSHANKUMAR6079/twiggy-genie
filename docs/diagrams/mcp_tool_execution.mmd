@@ -1,0 +1,27 @@
+sequenceDiagram
+    participant Client as MCP Inspector / Claude / Cursor
+    participant MW as MCPBearerAuthMiddleware (/mcp)
+    participant SDK as FastMCP Streamable HTTP (mcp==1.30.0)
+    participant Tools as app/mcp/tools.py
+    participant Svc as commerce_service.py
+    participant Pol as policy_engine.py
+    participant DB as Relational Database
+
+    Client->>MW: POST /mcp (JSON-RPC initialize / tools/list / tools/call) + Bearer Token
+    MW->>DB: Authenticate SHA-256 token hash & check expiry/revocation
+    MW->>SDK: Forward ASGI request with current_mcp_user_id ContextVar
+    SDK->>Tools: Dispatch typed tool (e.g., add_to_cart(dish_id="D0001", quantity=1))
+    Tools->>Tools: Resolve user_id from ContextVar (never from LLM args)
+    Tools->>Svc: add_to_cart(db, user, dish_id, quantity)
+    Svc->>DB: Load Dish + Restaurant + User Cart
+    Svc->>Pol: validate_dish_for_user(profile, restaurant, dish)
+    alt Policy Violation (Diet / Allergen / Closed / Unknown Metadata)
+        Pol-->>Tools: PolicyViolationError(code, message, details)
+        Tools-->>SDK: ValueError(JSON error payload) -> CallToolResult(isError=True)
+        SDK-->>Client: Streamable HTTP JSON-RPC Tool Error
+    else Valid
+        Svc->>DB: Upsert CartItem & increment Cart.version (commit)
+        Svc-->>Tools: CartOut (authoritative Decimal totals)
+        Tools-->>SDK: Structured Output + JSON content
+        SDK-->>Client: Streamable HTTP JSON-RPC Result
+    end

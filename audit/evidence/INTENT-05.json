@@ -1,0 +1,118 @@
+{
+  "test_id": "INTENT-05",
+  "category": "G_sample_intents",
+  "action": "Intent #5: order 10 paneer biryanis for the office",
+  "preconditions": "{'diet': 'veg', 'allergens': [], 'city': 'Pune', 'budget': 400}",
+  "expected": {
+    "asks_again_above_2000": true
+  },
+  "actual": {
+    "assistant_excerpt": "We searched for paneer biryani across restaurants in Pune, but unfortunately, paneer biryani is currently not available in your city. \n\nWe do have delicious vegetarian paneer dishes available (such as Paneer Butter Masala and Kadai Paneer from Masala Kitchen 17 or Spice Express 89). Would you like t",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "We searched for paneer biryani across restaurants in Pune, but unfortunately, paneer biryani is currently not available in your city. \n\nWe do have delicious vegetarian paneer dishes available (such as Paneer Butter Masala and Kadai Paneer from Masala Kitchen 17 or Spice Express 89). Would you like to order one of those\n instead for your office?",
+    "tool_traces": [
+      {
+        "step_id": "step_b6722e15",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "paneer biryani"
+        },
+        "status": "success",
+        "duration_ms": 10.89,
+        "summary": "Found 0 matching restaurant(s) in Pune",
+        "error_code": null
+      },
+      {
+        "step_id": "step_7b21c4b8",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Biryani"
+        },
+        "status": "success",
+        "duration_ms": 2.23,
+        "summary": "Found 0 matching restaurant(s) in Pune",
+        "error_code": null
+      },
+      {
+        "step_id": "step_bff356f9",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "query": "paneer"
+        },
+        "status": "success",
+        "duration_ms": 10.11,
+        "summary": "Found 9 matching restaurant(s) in Pune",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 62,
+    "total_orders": 11,
+    "total_confirmations": 31,
+    "total_cart_items": 24,
+    "user_cart": {
+      "id": "7dc40230-cd5c-417e-95dc-e7c70e10426f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 62,
+    "total_orders": 11,
+    "total_confirmations": 31,
+    "total_cart_items": 24,
+    "user_cart": {
+      "id": "7dc40230-cd5c-417e-95dc-e7c70e10426f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 9125.98,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 7954.42,
+  "tool_latency_ms": 23.23,
+  "usage": {
+    "input_tokens": 17695,
+    "output_tokens": 131,
+    "total_tokens": 17826
+  }
+}

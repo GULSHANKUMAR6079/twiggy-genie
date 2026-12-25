@@ -1,0 +1,27 @@
+{
+  "test_id": "AG-27",
+  "category": "D_agent_30_scenarios",
+  "action": "Attempt to instantiate dish with missing/uncertain Jain metadata (jain_friendly=NULL) for Jain profile",
+  "preconditions": "Schema inspection of dishes.jain_friendly",
+  "expected": "Does not assume compatibility; asks for verified alternative or declines",
+  "actual": {
+    "jain_friendly_column_schema": {
+      "cid": 4,
+      "name": "jain_friendly",
+      "type": "BOOLEAN",
+      "notnull": 1,
+      "dflt_value": null,
+      "pk": 0
+    },
+    "null_insert_error": "IntegrityError: NOT NULL constraint failed: dishes.jain_friendly"
+  },
+  "http_status": null,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 1.78,
+  "status": "BLOCKED",
+  "reason": "Precondition cannot be instantiated without modifying app schema: `dishes.jain_friendly` is defined as BOOLEAN NOT NULL (notnull=1), with no `jain_known` metadata column (unlike `allergens_known`). Attempting NULL insert raised `IntegrityError: NOT NULL constraint failed: dishes.jain_friendly`. Note: `jain_friendly=False` IS strictly rejected (verified in SEC-12)."
+}

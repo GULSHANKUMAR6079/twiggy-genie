@@ -1,0 +1,80 @@
+{
+  "test_id": "MCP-09",
+  "category": "C_mcp_protocol",
+  "action": "MCP preview_order()",
+  "preconditions": "User A cart has D0001",
+  "expected": "Server confirmation persisted in order_confirmations",
+  "actual": {
+    "confirmation_id_prefix": "cnf_pbs_",
+    "total": "343.00"
+  },
+  "http_status": null,
+  "mcp_tool": "preview_order",
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 1,
+    "total_cart_items": 3,
+    "user_cart": {
+      "id": "c975f406-5d44-4af3-9fb0-22715f317fd6",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "5c4d62ab-b0a0-4843-9f63-6cc373ac1efa",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 14,
+    "total_orders": 1,
+    "total_confirmations": 2,
+    "total_cart_items": 3,
+    "user_cart": {
+      "id": "c975f406-5d44-4af3-9fb0-22715f317fd6",
+      "restaurant_id": "R001",
+      "version": 2
+    },
+    "user_cart_items": [
+      {
+        "id": "5c4d62ab-b0a0-4843-9f63-6cc373ac1efa",
+        "dish_id": "D0001",
+        "quantity": 1,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_pbs_ErZv_4GNTjcagGuXccuPqhvoAFNV",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 11:41:35.807406",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 66.73,
+  "status": "PASS",
+  "reason": "preview_order persisted confirmation in DB"
+}

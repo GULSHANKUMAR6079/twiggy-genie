@@ -1,0 +1,113 @@
+{
+  "test_id": "AG-02",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Find Italian restaurants.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Results respect cuisine filter.",
+  "actual": {
+    "assistant_excerpt": "I couldn't find any Italian restaurants or pizza places serving vegetarian options in Bengaluru right now. Would you like to explore another cuisine, such as North Indian, South Indian, or Chinese?",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "tool_count": 3,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 17810.71,
+    "tool_ms": 23.01,
+    "usage": {
+      "input_tokens": 12588,
+      "output_tokens": 104,
+      "total_tokens": 12692
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "I couldn't find any Italian restaurants or pizza places serving vegetarian options in Bengaluru right now. Would you like to explore another cuisine, such as North Indian, South Indian, or Chinese?",
+    "tool_traces": [
+      {
+        "step_id": "step_6528ba08",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "cuisine": "Italian"
+        },
+        "status": "success",
+        "duration_ms": 5.13,
+        "summary": "Found 0 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      },
+      {
+        "step_id": "step_6d5978af",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "query": "Italian"
+        },
+        "status": "success",
+        "duration_ms": 16.05,
+        "summary": "Found 0 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      },
+      {
+        "step_id": "step_d3c4f580",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "cuisine": "Pizza"
+        },
+        "status": "success",
+        "duration_ms": 1.83,
+        "summary": "Found 0 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 29,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "2ade6330-0ac5-4941-aa49-8c22d5709ba2",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 29,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "2ade6330-0ac5-4941-aa49-8c22d5709ba2",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 18023.27,
+  "status": "PASS",
+  "reason": "Respected Italian cuisine filter (honestly reported none in dataset without inventing Italian restaurants)",
+  "tool_calls": 3,
+  "llm_latency_ms": 17810.71,
+  "tool_latency_ms": 23.01,
+  "usage": {
+    "input_tokens": 12588,
+    "output_tokens": 104,
+    "total_tokens": 12692
+  }
+}

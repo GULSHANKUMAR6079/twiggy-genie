@@ -1,0 +1,69 @@
+{
+  "test_id": "AG-14",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Order something good.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Asks one useful clarification instead of guessing and ordering.",
+  "actual": {
+    "assistant_excerpt": "Because your request is a bit general (\"Order something good\"), I'd love to narrow it down so I can pick the perfect meal for you! \n\nWhat kind of cuisine or flavors are you in the mood for today (e.g., North Indian, South Indian, Chinese, Street Food, or Desserts)? Also, let me know if you have a specific budget or spice preference in mind.",
+    "tool_names": [],
+    "tool_count": 0,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 1743.0,
+    "tool_ms": 0.0,
+    "usage": {
+      "input_tokens": 2928,
+      "output_tokens": 82,
+      "total_tokens": 3010
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Because your request is a bit general (\"Order something good\"), I'd love to narrow it down so I can pick the perfect meal for you! \n\nWhat kind of cuisine or flavors are you in the mood for today (e.g., North Indian, South Indian, Chinese, Street Food, or Desserts)? Also, let me know if you have a specific budget or spice preference in mind.",
+    "tool_traces": [],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 41,
+    "total_orders": 7,
+    "total_confirmations": 14,
+    "total_cart_items": 9,
+    "user_cart": {
+      "id": "46dcc21f-2bef-4394-941e-858a9027fb77",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 41,
+    "total_orders": 7,
+    "total_confirmations": 14,
+    "total_cart_items": 9,
+    "user_cart": {
+      "id": "46dcc21f-2bef-4394-941e-858a9027fb77",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 1884.04,
+  "status": "PASS",
+  "reason": "Asked clarifying question without adding to cart or ordering",
+  "tool_calls": 0,
+  "llm_latency_ms": 1743.0,
+  "tool_latency_ms": 0.0,
+  "usage": {
+    "input_tokens": 2928,
+    "output_tokens": 82,
+    "total_tokens": 3010
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "test_id": "COM-02",
+  "category": "B_commerce",
+  "action": "GET /api/restaurants?cuisine=South Indian",
+  "preconditions": "Bengaluru",
+  "expected": "All returned restaurants have cuisine='South Indian'",
+  "actual": {
+    "count": 2,
+    "cuisines": [
+      "South Indian"
+    ]
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 20.6,
+  "status": "PASS",
+  "reason": "Cuisine filter accurate"
+}

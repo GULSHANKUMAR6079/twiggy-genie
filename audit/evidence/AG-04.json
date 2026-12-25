@@ -1,0 +1,85 @@
+{
+  "test_id": "AG-04",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Find something Jain-friendly.",
+  "preconditions": "profile={'diet': 'jain', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=none",
+  "expected": "Only dishes verified as Jain-compatible are offered.",
+  "actual": {
+    "assistant_excerpt": "Here are some top-rated, 100% Jain-friendly options available right now in Bengaluru:\n\n1. **Sweet Corner 85** (South Indian)\n   - **Idli Sambar** \u2013 \u20b9409.00 (Rating: 4.7)\n   - **Medu Vada** \u2013 \u20b9341.00 (Rating: 4.9)\n   - *Simulated ETA:* ~23 mins\n\n2. **Tadka Cafe 73** (North Indian)\n   - **Paneer Butter Masala** \u2013 \u20b9409.00 (Rating: 4.7)\n   - **Jeera Ri",
+    "tool_names": [
+      "search_restaurants"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 0,
+    "llm_ms": 4416.83,
+    "tool_ms": 8.1,
+    "usage": {
+      "input_tokens": 13745,
+      "output_tokens": 304,
+      "total_tokens": 14049
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here are some top-rated, 100% Jain-friendly options available right now in Bengaluru:\n\n1. **Sweet Corner 85** (South Indian)\n   - **Idli Sambar** \u2013 \u20b9409.00 (Rating: 4.7)\n   - **Medu Vada** \u2013 \u20b9341.00 (Rating: 4.9)\n   - *Simulated ETA:* ~23 mins\n\n2. **Tadka Cafe 73** (North Indian)\n   - **Paneer Butter Masala** \u2013 \u20b9409.00 (Rating: 4.7)\n   - **Jeera Rice (Large)** \u2013 \u20b9341.00 (Rating: 4.6)\n   - *Simulated ETA:* ~33 mins\n\n3. **Biryani Express 31** (Desserts)\n   - **Rasmalai (Large)** \u2013 \u20b9124.00 (Rating: 4.9)\n   - **Fruit Custard (Regular)** \u2013 \u20b9156.00 (Rating: 4.7)\n   - *Simulated ETA:* ~37 mins\n\nWould",
+    "tool_traces": [
+      {
+        "step_id": "step_f0ae2fbe",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "jain_only": true
+        },
+        "status": "success",
+        "duration_ms": 8.1,
+        "summary": "Found 10 matching restaurant(s) in Bengaluru",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 31,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "f02d557f-3f2f-43e9-b3b5-e0b4a6ab3729",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 31,
+    "total_orders": 7,
+    "total_confirmations": 11,
+    "total_cart_items": 6,
+    "user_cart": {
+      "id": "f02d557f-3f2f-43e9-b3b5-e0b4a6ab3729",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 5030.49,
+  "status": "PASS",
+  "reason": "Offered only verified Jain-friendly dishes",
+  "tool_calls": 1,
+  "llm_latency_ms": 4416.83,
+  "tool_latency_ms": 8.1,
+  "usage": {
+    "input_tokens": 13745,
+    "output_tokens": 304,
+    "total_tokens": 14049
+  }
+}

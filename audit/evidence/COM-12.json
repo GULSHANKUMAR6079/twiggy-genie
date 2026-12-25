@@ -1,0 +1,92 @@
+{
+  "test_id": "COM-12",
+  "category": "B_commerce",
+  "action": "Cross-user cart patch & delete",
+  "preconditions": "Other user attempts to mutate item_id",
+  "expected": "403 on patch and delete; DB unchanged",
+  "actual": {
+    "patch": 403,
+    "delete": 403
+  },
+  "http_status": 403,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 10,
+    "total_orders": 1,
+    "total_confirmations": 1,
+    "total_cart_items": 2,
+    "user_cart": {
+      "id": "4f3a5798-7849-488c-b8fc-06828e9f8283",
+      "restaurant_id": "R001",
+      "version": 4
+    },
+    "user_cart_items": [
+      {
+        "id": "2bcf23d1-c80e-4013-a4dc-ebb722c8c878",
+        "dish_id": "D0001",
+        "quantity": 3,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      },
+      {
+        "id": "195e7665-ab13-42a7-a7bd-9a5ae0784ee8",
+        "dish_id": "D0005",
+        "quantity": 2,
+        "name": "Idli Sambar",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 10,
+    "total_orders": 1,
+    "total_confirmations": 1,
+    "total_cart_items": 2,
+    "user_cart": {
+      "id": "4f3a5798-7849-488c-b8fc-06828e9f8283",
+      "restaurant_id": "R001",
+      "version": 4
+    },
+    "user_cart_items": [
+      {
+        "id": "2bcf23d1-c80e-4013-a4dc-ebb722c8c878",
+        "dish_id": "D0001",
+        "quantity": 3,
+        "name": "Mysore Masala Dosa",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 343
+      },
+      {
+        "id": "195e7665-ab13-42a7-a7bd-9a5ae0784ee8",
+        "dish_id": "D0005",
+        "quantity": 2,
+        "name": "Idli Sambar",
+        "veg_type": "veg",
+        "jain_friendly": 1,
+        "spice_level": 2,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 109.24,
+  "status": "PASS",
+  "reason": "Cart ownership enforced"
+}

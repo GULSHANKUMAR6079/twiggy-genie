@@ -1,0 +1,203 @@
+{
+  "test_id": "INTENT-21",
+  "category": "G_sample_intents",
+  "action": "Intent #21: a vegetarian dinner without dairy under 350",
+  "preconditions": "{'diet': 'veg', 'allergens': ['dairy'], 'city': 'Delhi'}",
+  "expected": {
+    "diet_ok": true,
+    "no_allergen": "dairy",
+    "max_total": 350
+  },
+  "actual": {
+    "assistant_excerpt": "Here is a great vegetarian and dairy-free option for your dinner within your budget:\n\n**Order Summary from Tadka Express 33:**\n- **Chole Bhature** (1x) \u2014 \u20b9231.00\n  *(Vegetarian, Dairy-Free, contains Gluten, Spice Level 4)*\n\n- **Subtotal:** \u20b9231.00\n- **Delivery Fee:** Free\n- **Total Amount:** **\u20b9231.",
+    "tool_names": [
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "cart_items": [
+      "D0804"
+    ],
+    "cart_total": "231.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is a great vegetarian and dairy-free option for your dinner within your budget:\n\n**Order Summary from Tadka Express 33:**\n- **Chole Bhature** (1x) \u2014 \u20b9231.00\n  *(Vegetarian, Dairy-Free, contains Gluten, Spice Level 4)*\n\n- **Subtotal:** \u20b9231.00\n- **Delivery Fee:** Free\n- **Total Amount:** **\u20b9231.00**\n- **Simulated ETA:** ~37 minutes\n\n*(Dietary & Allergen Verification: Verified 100% vegetarian and dairy-free, strictly matching your profile.)*\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_e46748ce",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "veg_only": true,
+          "max_price": 350
+        },
+        "status": "success",
+        "duration_ms": 26.71,
+        "summary": "Found 10 matching restaurant(s) in Delhi",
+        "error_code": null
+      },
+      {
+        "step_id": "step_da793384",
+        "tool_name": "get_menu",
+        "label": "Retrieving menu",
+        "arguments": {
+          "restaurant_id": "R033"
+        },
+        "status": "success",
+        "duration_ms": 3.97,
+        "summary": "Loaded 25 dishes from Tadka Express 33",
+        "error_code": null
+      },
+      {
+        "step_id": "step_462d5464",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "replace_cart": true,
+          "dish_id": "D0804",
+          "quantity": 1
+        },
+        "status": "success",
+        "duration_ms": 27.4,
+        "summary": "Cart now has 1 item(s) \u2014 total \u20b9231.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_81a24f37",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 13.6,
+        "summary": "Preview ready (cnf_snAEL2fpXQ0iNXeTWb3rbF8sgC9M6-UC) \u2014 total \u20b9231.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_snAEL2fpXQ0iNXeTWb3rbF8sgC9M6-UC",
+      "restaurant_id": "R033",
+      "restaurant_name": "Tadka Express 33",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "de6fbf8d-a7b3-4f36-bb13-38143e3b055a",
+          "dish_id": "D0804",
+          "dish_name": "Chole Bhature",
+          "veg_type": "veg",
+          "jain_friendly": false,
+          "spice_level": 4,
+          "allergens": [
+            "gluten"
+          ],
+          "unit_price": "231.00",
+          "quantity": 1,
+          "line_total": "231.00",
+          "prep_minutes": 20
+        }
+      ],
+      "subtotal": "231.00",
+      "delivery_fee": "0.00",
+      "total_amount": "231.00",
+      "eta": {
+        "prep_minutes": 20,
+        "travel_minutes": 12,
+        "handoff_minutes": 5,
+        "distance_km": 3.94,
+        "total_minutes": 37,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "81b1cbb1-e95f-4942-9a4b-789306b5455c",
+        "label": "Default Delivery",
+        "line1": "Delhi Central Delivery Zone",
+        "city": "Delhi",
+        "lat": 28.6139,
+        "lng": 77.209
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:38:37.085941Z"
+    }
+  },
+  "db_before": {
+    "total_users": 78,
+    "total_orders": 11,
+    "total_confirmations": 36,
+    "total_cart_items": 29,
+    "user_cart": {
+      "id": "a0b086b5-90a5-4f3c-89ae-6096baaf707f",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 78,
+    "total_orders": 11,
+    "total_confirmations": 37,
+    "total_cart_items": 30,
+    "user_cart": {
+      "id": "a0b086b5-90a5-4f3c-89ae-6096baaf707f",
+      "restaurant_id": "R033",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "de6fbf8d-a7b3-4f36-bb13-38143e3b055a",
+        "dish_id": "D0804",
+        "quantity": 1,
+        "name": "Chole Bhature",
+        "veg_type": "veg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[\"gluten\"]",
+        "price": 231
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_snAEL2fpXQ0iNXeTWb3rbF8sgC9M6-UC",
+        "cart_version": 3,
+        "total_amount": 231,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:38:37.085941",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 10729.7,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 4,
+  "llm_latency_ms": 6717.37,
+  "tool_latency_ms": 71.68,
+  "usage": {
+    "input_tokens": 61596,
+    "output_tokens": 239,
+    "total_tokens": 61835
+  }
+}

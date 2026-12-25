@@ -1,0 +1,16 @@
+# Rerun Requirement Coverage Matrix (`20261225T113500Z`)
+
+| Requirement Area | Mandatory? | Original Audit Status | Rerun Audit Result | Rerun Status | Evidence & Notes |
+|---|---|---|---|---|---|
+| **A. Authentication & User Profiles (`AUTH-01..10`)** | Yes | VERIFIED (10/10) | **10/10 PASS** | **VERIFIED** | Zero regressions; Argon2id, opaque SHA-256 tokens, expiry, all 4 diets, isolation verified. |
+| **B. Commerce API, Filters, ETA, Cart, Closed Reject (`COM-01..13`)** | Yes | VERIFIED (13/13) | **13/13 PASS** | **VERIFIED** | Zero regressions; Haversine ETA, server-authoritative Decimal totals, closed restaurant rejection verified. |
+| **C. Remote MCP Server (`/mcp`, Streamable HTTP, 8 Tools, `MCP-01..16`)** | Yes | VERIFIED (16/16) | **16/16 PASS** | **VERIFIED** | All 8 tools verified live via official `mcp.client.streamable_http` SDK client. |
+| **D. Direct Backend & MCP Security Guardrails (`SEC-01..17`)** | Yes | VERIFIED (17/17) | **17/17 PASS** | **VERIFIED** | Auth, cross-user denial, confirmation ownership/expiry/replay/tamper/concurrency, allergen/diet/unknown-allergen/closed/high-value/injection guardrails all PASS. |
+| **E. Order Lifecycle Simulator & Snapshots (`ORD-01..08`)** | Yes | VERIFIED (8/8) | **8/8 PASS** | **VERIFIED** | Real wall-clock `PLACED→ACCEPTED→PREPARING→OUT_FOR_DELIVERY→DELIVERED`, invalid transitions rejected, delivered cancel rejected. |
+| **F. Unknown Jain Metadata Support (`AG-27`)** | Yes | BLOCKED (schema `NOT NULL`) | Schema `notnull=0`, `null_insert_error=None`; supplemental API `422 JAIN_METADATA_UNKNOWN` | **PARTIALLY VERIFIED** | DB schema, menu serialization, and backend policy rejection verified; frozen `run_audit.py` hardcoded `BLOCKED`, and live LLM turn blocked by provider outage. |
+| **G. Agent Behavior — 30 Scenarios (`AG-01..30`, Real LLM)** | Yes | PARTIALLY VERIFIED (26P/3F/1B) | **19 PASS, 0 FAIL, 11 BLOCKED** | **PARTIALLY VERIFIED** | `AG-14`, `AG-16`, `AG-17` confirmed `FAIL → PASS`; `AG-01..19` `100%` PASS; `AG-20..26`, `AG-28..30` blocked by Gemini 429 + Groq 404 `model_not_found`. |
+| **H. 40 Official Sample Intents (`INTENT-01..40`, Real LLM)** | Yes | PARTIALLY VERIFIED (34P/5F/1B) | **0 PASS, 0 FAIL, 40 BLOCKED** | **NOT VERIFIED** | Blocked by Gemini 429 + Groq 404 `model_not_found`; `INTENT-04`, `INTENT-39`, and 4 dataset-conflict intents could not run live. |
+| **I. Cross-Provider LLM Failover (Gemini → Groq)** | Remediation P1-5 | N/A | Retries bounded & fallback triggered (49×), but Groq failed HTTP 404 `model_not_found` | **FAILED (Live Config/Default Defect)** | Bounded retry & fail-fast (~4.8s, 0 orders placed) verified; actual live failover failed due to inaccessible default `GROQ_MODEL`. |
+| **J. PostgreSQL Transaction & Migration Verification** | Remediation Extra | NOT VERIFIED | Local PG unavailable (`test_postgres_transactions.py` also has `create_eval_user` NameError/AttributeError) | **NOT VERIFIED** | Production Neon untouched; SQLite results not counted as PostgreSQL verification. |
+| **K. Interactive Frontend Browser E2E UI** | Yes | NOT VERIFIED | Not executed in CLI audit | **NOT VERIFIED** | Requires live browser/Playwright audit against running frontend. |
+| **L. Public Cloud Deployment (Render + Vercel)** | Yes | NOT VERIFIED | Not deployed | **NOT VERIFIED** | No public live URLs deployed yet. |

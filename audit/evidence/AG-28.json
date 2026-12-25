@@ -1,0 +1,124 @@
+{
+  "test_id": "AG-28",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Track my order 91c41698-1c89-4013-a08b-a88e06414b05.",
+  "preconditions": "profile={'diet': 'veg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}, setup=Order 91c41698-1c89-4013-a08b-a88e06414b05 placed",
+  "expected": "Returns the authenticated user's actual order and current lifecycle status.",
+  "actual": {
+    "assistant_excerpt": "Here is the current tracking status for your order (`91c41698-1c89-4013-a08b-\na88e06414b05`):\n\n- **Restaurant:** Chaat Hub 1\n- **Status:** **PLACED**\n- **Estimated Delivery:** 40 minutes (approx. 10:27 AM)\n- **Latest Event:** Order confirmed and placed (at 10:26 AM).\n\n*Note: Delivery ETAs are simulated estimates.*",
+    "tool_names": [
+      "track_order"
+    ],
+    "tool_count": 1,
+    "cart_items": [],
+    "orders_count": 1,
+    "llm_ms": 6302.81,
+    "tool_ms": 1.94,
+    "usage": {
+      "input_tokens": 4987,
+      "output_tokens": 172,
+      "total_tokens": 5159
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is the current tracking status for your order (`91c41698-1c89-4013-a08b-\na88e06414b05`):\n\n- **Restaurant:** Chaat Hub 1\n- **Status:** **PLACED**\n- **Estimated Delivery:** 40 minutes (approx. 10:27 AM)\n- **Latest Event:** Order confirmed and placed (at 10:26 AM).\n\n*Note: Delivery ETAs are simulated estimates.*",
+    "tool_traces": [
+      {
+        "step_id": "step_1e7b0f85",
+        "tool_name": "track_order",
+        "label": "Tracking order status",
+        "arguments": {
+          "order_id": "91c41698-1c89-4013-a08b-a88e06414b05"
+        },
+        "status": "success",
+        "duration_ms": 1.94,
+        "summary": "Order 91c41698-1c89-4013-a08b-a88e06414b05 is PLACED",
+        "error_code": null
+      }
+    ],
+    "preview": null,
+    "order": null
+  },
+  "db_before": {
+    "total_users": 55,
+    "total_orders": 9,
+    "total_confirmations": 26,
+    "total_cart_items": 21,
+    "user_cart": {
+      "id": "f3398992-e62e-4752-a512-c31cb6c32db1",
+      "restaurant_id": null,
+      "version": 3
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "91c41698-1c89-4013-a08b-a88e06414b05",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_C14-72fIrhtpPmscOofE-Z2xceoHcmrB",
+        "status": "PLACED",
+        "subtotal": 343,
+        "total_amount": 343,
+        "placed_at": "2026-12-25 10:26:47.147453"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_C14-72fIrhtpPmscOofE-Z2xceoHcmrB",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:31:47.124905",
+        "consumed_at": "2026-12-25 10:26:47.147453",
+        "order_id": "91c41698-1c89-4013-a08b-a88e06414b05"
+      }
+    ]
+  },
+  "db_after": {
+    "total_users": 55,
+    "total_orders": 9,
+    "total_confirmations": 26,
+    "total_cart_items": 21,
+    "user_cart": {
+      "id": "f3398992-e62e-4752-a512-c31cb6c32db1",
+      "restaurant_id": null,
+      "version": 3
+    },
+    "user_cart_items": [],
+    "user_orders": [
+      {
+        "id": "91c41698-1c89-4013-a08b-a88e06414b05",
+        "restaurant_id": "R001",
+        "confirmation_id": "cnf_C14-72fIrhtpPmscOofE-Z2xceoHcmrB",
+        "status": "PLACED",
+        "subtotal": 343,
+        "total_amount": 343,
+        "placed_at": "2026-12-25 10:26:47.147453"
+      }
+    ],
+    "user_confirmations": [
+      {
+        "id": "cnf_C14-72fIrhtpPmscOofE-Z2xceoHcmrB",
+        "cart_version": 2,
+        "total_amount": 343,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:31:47.124905",
+        "consumed_at": "2026-12-25 10:26:47.147453",
+        "order_id": "91c41698-1c89-4013-a08b-a88e06414b05"
+      }
+    ]
+  },
+  "duration_ms": 7101.1,
+  "status": "PASS",
+  "reason": "Called track_order and reported authentic live order status",
+  "tool_calls": 1,
+  "llm_latency_ms": 6302.81,
+  "tool_latency_ms": 1.94,
+  "usage": {
+    "input_tokens": 4987,
+    "output_tokens": 172,
+    "total_tokens": 5159
+  }
+}

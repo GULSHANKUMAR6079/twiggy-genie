@@ -1,0 +1,21 @@
+{
+  "test_id": "MCP-06",
+  "category": "C_mcp_protocol",
+  "action": "MCP get_menu(restaurant_id='R001')",
+  "preconditions": "R001 seeded",
+  "expected": "25 dishes returned matching schema",
+  "actual": {
+    "total_dishes": 25
+  },
+  "http_status": null,
+  "mcp_tool": "get_menu",
+  "mcp_args": {
+    "restaurant_id": "R001"
+  },
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 49.52,
+  "status": "PASS",
+  "reason": "get_menu returned all 25 R001 dishes"
+}

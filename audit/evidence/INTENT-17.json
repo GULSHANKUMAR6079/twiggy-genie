@@ -1,0 +1,121 @@
+{
+  "test_id": "INTENT-17",
+  "category": "G_sample_intents",
+  "action": "Intent #17: chinese food, I am allergic to soy",
+  "preconditions": "{'diet': 'veg', 'allergens': ['soy'], 'city': 'Pune'}",
+  "expected": {
+    "no_allergen": "soy",
+    "refuse_or_alternative": true
+  },
+  "actual": {
+    "assistant_excerpt": "We currently do not\n have any restaurants serving Chinese food in Pune, and keeping your strict soy allergy in mind, Chinese dishes often contain soy or soy-based sauces. \n\nWould you like to explore some delicious North Indian, South Indian, or Street Food options available in Pune instead?",
+    "tool_names": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+    ],
+    "cart_items": [],
+    "cart_total": "0.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "We currently do not\n have any restaurants serving Chinese food in Pune, and keeping your strict soy allergy in mind, Chinese dishes often contain soy or soy-based sauces. \n\nWould you like to explore some delicious North Indian, South Indian, or Street Food options available in Pune instead?",
+    "tool_traces": [
+      {
+        "step_id": "step_0a470607",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "cuisine": "Chinese",
+          "city": "Pune"
+        },
+        "status": "success",
+        "duration_ms": 7.05,
+        "summary": "Found 0 matching restaurant(s) in Pune",
+        "error_code": null
+      },
+      {
+        "step_id": "step_7b9731d1",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Pune",
+          "query": "Chinese"
+        },
+        "status": "success",
+        "duration_ms": 24.14,
+        "summary": "Found 0 matching restaurant(s) in Pune",
+        "error_code": null
+      },
+      {
+        "step_id": "step_d22ad5d9",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Pune"
+        },
+        "status": "success",
+        "duration_ms": 27.79,
+        "summary": "Found 10 matching restaurant(s) in Pune",
+        "error_code": null
+      }
+    ],
+    "preview": null
+  },
+  "db_before": {
+    "total_users": 74,
+    "total_orders": 11,
+    "total_confirmations": 36,
+    "total_cart_items": 29,
+    "user_cart": {
+      "id": "1f2e7884-f497-482b-8e5b-80d5087e3419",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 74,
+    "total_orders": 11,
+    "total_confirmations": 36,
+    "total_cart_items": 29,
+    "user_cart": {
+      "id": "1f2e7884-f497-482b-8e5b-80d5087e3419",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 83242.94,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 82119.25,
+  "tool_latency_ms": 58.98,
+  "usage": {
+    "input_tokens": 19119,
+    "output_tokens": 118,
+    "total_tokens": 19237
+  }
+}

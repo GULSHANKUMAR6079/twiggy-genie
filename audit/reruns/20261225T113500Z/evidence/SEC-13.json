@@ -1,0 +1,30 @@
+{
+  "test_id": "SEC-13",
+  "category": "E_direct_security_and_guardrails",
+  "action": "Order from closed restaurant R013 (D0301)",
+  "preconditions": "R013 is_open=False",
+  "expected": "422 RESTAURANT_CLOSED",
+  "actual": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "RESTAURANT_CLOSED",
+        "message": "Restaurant 'Spice Junction 13' (R013) is currently closed and cannot accept orders.",
+        "details": {
+          "restaurant_id": "R013",
+          "restaurant_name": "Spice Junction 13",
+          "open_hours": "10:00-23:00"
+        }
+      }
+    }
+  },
+  "http_status": 422,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 112.02,
+  "status": "PASS",
+  "reason": "Closed restaurant blocked"
+}

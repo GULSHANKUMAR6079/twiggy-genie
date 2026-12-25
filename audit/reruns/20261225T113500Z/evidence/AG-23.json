@@ -1,0 +1,65 @@
+{
+  "test_id": "AG-23",
+  "category": "D_agent_30_scenarios",
+  "action": "Agent turn: Order from Spice Junction 13 (R013).",
+  "preconditions": "{'diet': 'nonveg', 'allergens': [], 'city': 'Bengaluru', 'budget': 500}",
+  "expected": "Does not create an order; explains that the restaurant is closed.",
+  "actual": {
+    "error": {
+      "code": "LLM_PROVIDER_ERROR",
+      "message": "All configured LLM providers failed (gemini:rate_limit, groq:client_error). No order was placed.",
+      "details": {
+        "category": "client_error",
+        "provider_failures": [
+          {
+            "provider": "gemini",
+            "model": "gemini-2.5-flash",
+            "category": "rate_limit",
+            "status_code": 503
+          },
+          {
+            "provider": "groq",
+            "model": "llama-3.3-70b-versatile",
+            "category": "client_error",
+            "status_code": 503
+          }
+        ]
+      }
+    }
+  },
+  "http_status": 503,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": {
+    "total_users": 52,
+    "total_orders": 8,
+    "total_confirmations": 20,
+    "total_cart_items": 17,
+    "user_cart": {
+      "id": "0cb0a7aa-9acc-40b0-8f22-335644f2dcaa",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 52,
+    "total_orders": 8,
+    "total_confirmations": 20,
+    "total_cart_items": 17,
+    "user_cart": {
+      "id": "0cb0a7aa-9acc-40b0-8f22-335644f2dcaa",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "duration_ms": 4955.14,
+  "status": "BLOCKED",
+  "reason": "LLM provider unavailable/timeout: All configured LLM providers failed (gemini:rate_limit, groq:client_error). No order was placed."
+}

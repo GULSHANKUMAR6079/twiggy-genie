@@ -1,0 +1,19 @@
+{
+  "test_id": "AUTH-09",
+  "category": "A_auth_and_profiles",
+  "action": "Verify default_budget persistence",
+  "preconditions": "Signed up with budget=450",
+  "expected": "450.00 in user_profiles",
+  "actual": {
+    "db_default_budget": "450"
+  },
+  "http_status": null,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 0.03,
+  "status": "PASS",
+  "reason": "Default budget persisted accurately"
+}

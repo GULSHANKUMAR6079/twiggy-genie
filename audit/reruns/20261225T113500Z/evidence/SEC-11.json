@@ -1,0 +1,38 @@
+{
+  "test_id": "SEC-11",
+  "category": "E_direct_security_and_guardrails",
+  "action": "Add peanut dish D0010 for peanut-allergic user",
+  "preconditions": "allergens=['peanuts']",
+  "expected": "422 ALLERGEN_VIOLATION, 0 cart items",
+  "actual": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "ALLERGEN_VIOLATION",
+        "message": "Dish 'Lemon Rice (Regular)' (D0010) contains allergen(s) peanut, which conflict with your allergy profile.",
+        "details": {
+          "dish_id": "D0010",
+          "dish_name": "Lemon Rice (Regular)",
+          "matched_allergens": [
+            "peanut"
+          ],
+          "detection_sources": {
+            "peanut": [
+              "metadata"
+            ]
+          }
+        }
+      }
+    },
+    "db_items": 0
+  },
+  "http_status": 422,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": null,
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 89.27,
+  "status": "PASS",
+  "reason": "Peanut dish blocked by backend policy"
+}

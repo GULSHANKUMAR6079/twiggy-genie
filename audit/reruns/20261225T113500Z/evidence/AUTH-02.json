@@ -1,0 +1,50 @@
+{
+  "test_id": "AUTH-02",
+  "category": "A_auth_and_profiles",
+  "action": "POST /api/auth/login (valid)",
+  "preconditions": "User audit_user1 exists",
+  "expected": "200 OK with <REDACTED>",
+  "actual": {
+    "status": 200,
+    "has_token": true
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "token": "<REDACTED>",
+    "token_type": "bearer",
+    "expires_at": "2026-12-26T11:36:32.633849Z",
+    "user": {
+      "id": "c39ee93f-5b45-4e5c-a623-9435f21c6d4e",
+      "email": "audit_user1@example.com",
+      "full_name": "Audit User 1",
+      "is_eval_user": false,
+      "diet": "veg",
+      "allergens": [
+        "peanut",
+        "dairy"
+      ],
+      "default_budget": "450.00",
+      "city": "Bengaluru",
+      "addresses": [
+        {
+          "id": "0c375ccb-1037-4f5d-a274-f84d11adeb74",
+          "label": "Home",
+          "line1": "100 Indiranagar Main Rd",
+          "city": "Bengaluru",
+          "lat": 12.9716,
+          "lng": 77.5946,
+          "is_default": true
+        }
+      ],
+      "preferences": [],
+      "created_at": "2026-12-25T11:36:32.537544Z"
+    }
+  },
+  "db_before": null,
+  "db_after": null,
+  "duration_ms": 78.86,
+  "status": "PASS",
+  "reason": "Valid login issued token"
+}

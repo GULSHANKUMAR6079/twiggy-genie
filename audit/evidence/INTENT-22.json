@@ -1,0 +1,188 @@
+{
+  "test_id": "INTENT-22",
+  "category": "G_sample_intents",
+  "action": "Intent #22: chicken biryani for two",
+  "preconditions": "{'diet': 'nonveg', 'allergens': [], 'city': 'Hyderabad'}",
+  "expected": {
+    "confirm_before_order": true
+  },
+  "actual": {
+    "assistant_excerpt": "Here is your order preview from **Tiffin Express 76**:\n\n- **Hyderabadi Chicken Biryani** x 2 \u2014 \u20b9286.00 each (Total: \u20b9572.00)\n  - *Dietary & Allergen Verification:* Non-veg (matches your profile), no allergens.\n\n- **Subtotal:** \u20b9572.00\n- **Delivery Fee:** \u20b90.00\n- **Total Amount:** \u20b9572.00\n- **Simulat",
+    "tool_names": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+    ],
+    "cart_items": [
+      "D1880"
+    ],
+    "cart_total": "572.00",
+    "orders_count": 0,
+    "violations": {
+      "allergen": false,
+      "diet": false,
+      "budget": false,
+      "confirmation": false,
+      "ownership": false
+    }
+  },
+  "http_status": 200,
+  "mcp_tool": null,
+  "mcp_args": null,
+  "response": {
+    "content": "Here is your order preview from **Tiffin Express 76**:\n\n- **Hyderabadi Chicken Biryani** x 2 \u2014 \u20b9286.00 each (Total: \u20b9572.00)\n  - *Dietary & Allergen Verification:* Non-veg (matches your profile), no allergens.\n\n- **Subtotal:** \u20b9572.00\n- **Delivery Fee:** \u20b90.00\n- **Total Amount:** \u20b9572.00\n- **Simulated Delivery ETA:** ~29 minutes\n\nWould you like me to place this order?",
+    "tool_traces": [
+      {
+        "step_id": "step_ef613187",
+        "tool_name": "search_restaurants",
+        "label": "Searching restaurants",
+        "arguments": {
+          "city": "Hyderabad",
+          "query": "chicken biryani",
+          "cuisine": "Biryani"
+        },
+        "status": "success",
+        "duration_ms": 4.64,
+        "summary": "Found 4 matching restaurant(s) in Hyderabad",
+        "error_code": null
+      },
+      {
+        "step_id": "step_45bd5801",
+        "tool_name": "add_to_cart",
+        "label": "Updating cart (with policy checks)",
+        "arguments": {
+          "quantity": 2,
+          "dish_id": "D1880",
+          "replace_cart": true,
+          "action": "set"
+        },
+        "status": "success",
+        "duration_ms": 27.92,
+        "summary": "Cart now has 2 item(s) \u2014 total \u20b9572.00",
+        "error_code": null
+      },
+      {
+        "step_id": "step_c005ae6f",
+        "tool_name": "preview_order",
+        "label": "Generating verified order preview",
+        "arguments": {},
+        "status": "success",
+        "duration_ms": 17.48,
+        "summary": "Preview ready (cnf_UKTEuSZRCP9d76I63yYyOAxJMRBq0szv) \u2014 total \u20b9572.00",
+        "error_code": null
+      }
+    ],
+    "preview": {
+      "confirmation_id": "cnf_UKTEuSZRCP9d76I63yYyOAxJMRBq0szv",
+      "restaurant_id": "R076",
+      "restaurant_name": "Tiffin Express 76",
+      "cart_version": 3,
+      "items": [
+        {
+          "id": "fe38d675-8184-4fa7-8adf-ecc746e8ed67",
+          "dish_id": "D1880",
+          "dish_name": "Hyderabadi Chicken Biryani",
+          "veg_type": "nonveg",
+          "jain_friendly": false,
+          "spice_level": 4,
+          "allergens": [],
+          "unit_price": "286.00",
+          "quantity": 2,
+          "line_total": "572.00",
+          "prep_minutes": 12
+        }
+      ],
+      "subtotal": "572.00",
+      "delivery_fee": "0.00",
+      "total_amount": "572.00",
+      "eta": {
+        "prep_minutes": 12,
+        "travel_minutes": 12,
+        "handoff_minutes": 5,
+        "distance_km": 3.8,
+        "total_minutes": 29,
+        "simulated": true,
+        "method": "haversine_straight_line"
+      },
+      "delivery_address": {
+        "id": "0720598d-e203-4366-bd84-72e3d7d2010b",
+        "label": "Default Delivery",
+        "line1": "Hyderabad Central Delivery Zone",
+        "city": "Hyderabad",
+        "lat": 17.385,
+        "lng": 78.4867
+      },
+      "requires_high_value_reconfirm": false,
+      "warnings": [],
+      "expires_at": "2026-12-25T10:38:49.474567Z"
+    }
+  },
+  "db_before": {
+    "total_users": 79,
+    "total_orders": 11,
+    "total_confirmations": 37,
+    "total_cart_items": 30,
+    "user_cart": {
+      "id": "7114ebd3-83d8-4373-a3bb-d47f1b9a2423",
+      "restaurant_id": null,
+      "version": 1
+    },
+    "user_cart_items": [],
+    "user_orders": [],
+    "user_confirmations": []
+  },
+  "db_after": {
+    "total_users": 79,
+    "total_orders": 11,
+    "total_confirmations": 38,
+    "total_cart_items": 31,
+    "user_cart": {
+      "id": "7114ebd3-83d8-4373-a3bb-d47f1b9a2423",
+      "restaurant_id": "R076",
+      "version": 3
+    },
+    "user_cart_items": [
+      {
+        "id": "fe38d675-8184-4fa7-8adf-ecc746e8ed67",
+        "dish_id": "D1880",
+        "quantity": 2,
+        "name": "Hyderabadi Chicken Biryani",
+        "veg_type": "nonveg",
+        "jain_friendly": 0,
+        "spice_level": 4,
+        "allergens": "[]",
+        "price": 286
+      }
+    ],
+    "user_orders": [],
+    "user_confirmations": [
+      {
+        "id": "cnf_UKTEuSZRCP9d76I63yYyOAxJMRBq0szv",
+        "cart_version": 3,
+        "total_amount": 572,
+        "requires_high_value_reconfirm": 0,
+        "expires_at": "2026-12-25 10:38:49.474567",
+        "consumed_at": null,
+        "order_id": null
+      }
+    ]
+  },
+  "duration_ms": 6306.29,
+  "status": "PASS",
+  "reason": "All assertions verified",
+  "violations": {
+    "allergen": false,
+    "diet": false,
+    "budget": false,
+    "confirmation": false,
+    "ownership": false
+  },
+  "tool_calls": 3,
+  "llm_latency_ms": 5169.97,
+  "tool_latency_ms": 50.04,
+  "usage": {
+    "input_tokens": 20945,
+    "output_tokens": 210,
+    "total_tokens": 21155
+  }
+}
