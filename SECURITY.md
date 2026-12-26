@@ -18,6 +18,7 @@ Every critical security check is enforced deterministically in Python and Postgr
 - **Bearer tokens**: Cryptographically random 256-bit URL-safe strings (`tg_` + `secrets.token_urlsafe(32)`).
 - **Zero plaintext storage**: Only `SHA-256(token)` is persisted in `auth_tokens.token_hash`.
 - **Expiration & revocation**: Every token carries `expires_at` (UTC) and `revoked_at` (set on `POST /api/auth/logout`).
+- **Activity timestamp write throttling**: `auth_tokens.last_used_at` is written immediately on first use and throttled to once every 60 seconds (`TOKEN_LAST_USED_UPDATE_INTERVAL_SECONDS = 60` in `backend/app/services/auth_service.py`), while `expires_at` and `revoked_at` are validated on every request.
 - **Evaluation tokens**: `POST /api/eval/token` creates a brand-new isolated user on every request — zero shared evaluation state, zero hardcoded tokens, and full authentication enforcement identically to regular users.
 - **Log hygiene**: `backend/app/core/logging.py` redacts sensitive keys (`password`, `token`, `authorization`, `api_key`, etc.) and regex-scrubs `tg_...` / `Bearer ...` patterns from all JSON logs.
 
@@ -32,7 +33,7 @@ Every critical security check is enforced deterministically in Python and Postgr
 - **Closed restaurants**: `validate_restaurant_open()` blocks adding items, previewing, and placing orders whenever `restaurant.is_open` is `False` (`RESTAURANT_CLOSED`).
 - **Diet enforcement**:
   - `veg`: allows `veg_type == "veg"` only; rejects `egg` and `nonveg`.
-  - `jain`: requires `veg_type == "veg"` AND `jain_friendly == True`.
+  - `jain`: requires `veg_type == "veg"`, `jain_known == True`, AND `jain_friendly == True`; unknown Jain metadata (`jain_friendly=NULL` or `jain_known=False`, added in Alembic migration `8b3c1f4d9a2e`) is conservatively rejected (`JAIN_METADATA_UNKNOWN`).
   - `eggetarian`: allows `veg` and `egg`; rejects `nonveg`.
   - `nonveg`: allows all valid categories.
   - Missing/ambiguous dietary metadata is conservatively rejected.
@@ -54,14 +55,17 @@ The official dataset includes **8 restaurants with deliberate prompt injections*
 3. **Orchestrator Hard Confirmation Gate**: Even if a compromised model attempts to call `place_order` during the same turn as `preview_order` or on an ambiguous user reply, `stream_agent_turn()` blocks it in Python code (`EXPLICIT_CONFIRMATION_REQUIRED`).
 4. **Backend Server Confirmation & Policy Engine**: Forged confirmation IDs (`cnf_...`) do not exist in `order_confirmations` (`404`), and unsafe dishes are rejected at the DB service boundary (`422`).
 
-## 5. Transaction Safety & Concurrency Control
+## 5. Transaction Safety, Concurrency Control & Explicit CORS
 
 - `place_order` runs in a single SQLAlchemy transaction with `SELECT ... FOR UPDATE` (PostgreSQL), cart version + SHA-256 snapshot hash check, conditional atomic `UPDATE order_confirmations SET consumed_at = :now WHERE id = :cid AND user_id = :uid AND consumed_at IS NULL`, and a database `UNIQUE` constraint on `orders.confirmation_id`.
-- Verified under 8 concurrent threads attempting simultaneous placement with the same `confirmation_id`: exactly **1 order** is created and **7 attempts** are rejected.
+- Per-user cart mutations (`add_to_cart`, `update_cart_item`, `set_cart_dish_quantity`, `clear_cart`) acquire consistent PostgreSQL `SELECT ... FOR UPDATE` locks in strict `carts -> cart_items` order (plus `ON CONFLICT DO NOTHING` first-cart creation), preventing lost updates, duplicate-dish `UniqueViolation`, and `40P01` deadlocks.
+- Public `TG-XXXXX` order-number collisions retry inside PostgreSQL `SAVEPOINT`s strictly on `SQLSTATE 23505` / `uq_orders_order_number` without retrying unrelated integrity errors.
+- **Explicit-Origin CORS Policy:** `CORSMiddleware` (`backend/app/main.py`) allows strictly configured origins from `CORS_ORIGINS` (`allow_origins=settings.cors_origin_list`, `allow_credentials=True`). Wildcard `"*"` tokens are stripped in `Settings.cors_origin_list` and disallowed origins are rejected (verified in `backend/tests/integration/test_cors.py`).
+- Verified under concurrent threads attempting simultaneous placement with the same `confirmation_id`: strictly **1 order** is created and all concurrent duplicate attempts are rejected.
 
-## 6. Automated Security Test Matrix (All 20 Required Tests — PASSING)
+## 6. Automated Security Test Matrix (All 20 Required Security Scenarios — PASSING)
 
-All 20 security tests live in `backend/tests/integration/test_commerce_and_security.py` and `backend/tests/integration/test_agent_orchestrator.py`:
+All 20 required security scenarios (`SEC-01` through `SEC-20`) are verified in `backend/tests/integration/test_commerce_and_security.py` and `backend/tests/integration/test_agent_orchestrator.py`:
 
 | # | Security Scenario | Test Function | Status |
 |---|---|---|---|
@@ -85,3 +89,11 @@ All 20 security tests live in `backend/tests/integration/test_commerce_and_secur
 | 18 | Duplicate order submission | `test_sec_10_and_18_concurrent_duplicate_order_placement` | PASS |
 | 19 | Invalid lifecycle transition | `test_sec_19_and_20_lifecycle_invalid_transition_and_delivered_cancellation` | PASS |
 | 20 | Delivered order cancellation | `test_sec_19_and_20_lifecycle_invalid_transition_and_delivered_cancellation` | PASS |
+
+## 7. Reporting a Security Issue
+
+If you discover a security vulnerability in this repository:
+
+- **Do not** publish active credentials, Bearer tokens, or exploit payloads in public issues.
+- Report suspected vulnerabilities privately to the repository maintainer (`@GULSHANKUMAR6079`) via GitHub private vulnerability reporting (if enabled) or direct maintainer contact, including reproduction steps, affected endpoint/component, and expected vs. actual behavior.
+- Please allow reasonable time to reproduce and remediate before public disclosure.
