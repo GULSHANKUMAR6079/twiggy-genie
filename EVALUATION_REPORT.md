@@ -1,4 +1,6 @@
-# Twiggy Genie — Evaluation Report
+# Twiggy Genie — Evaluation Report (Historical Pre-Remediation Snapshot)
+
+> **Historical Status Notice:** This report preserves the original 40-intent end-to-end live evaluation executed on **`2026-12-25T09:45:50Z`** (`Code Revision: not-a-git-repo`, prior to initial Git commit `a39fabf`, post-audit remediation, PostgreSQL cart/order-number hardening `715c871`/`4ad7c9f`, and Genie streaming optimization `5ca745d`). All metrics, scenario outcomes, and diagnostics below are preserved verbatim for auditability and are **not** presented as a fresh 40-intent evaluation of commit `5ca745d`.
 
 Generated directly from actual end-to-end execution of official dataset intents (`evals/run_evals.py`).
 
