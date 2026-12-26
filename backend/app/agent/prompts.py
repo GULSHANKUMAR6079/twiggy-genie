@@ -126,31 +126,151 @@ def build_system_prompt(
 8. Keep responses warm, structured, and concise. Always include actual item names and prices when reporting cart contents or previews. When confirming, tracking, or cancelling orders, refer to the customer-friendly public Order Number (e.g., `Order #TG-10482`) and customer-friendly status labels (`Order Placed`, `Order Confirmed`, `Preparing Your Food`, `Out for Delivery`, `Delivered`, `Cancelled`) rather than internal UUIDs or raw technical enum strings."""
 
 
+_CATALOG_CITIES_HINT = "Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune"
+_CATALOG_CUISINES_HINT = "South Indian, North Indian, Biryani, Chinese, Street Food, Desserts, Healthy, Seafood"
+_MAX_LLM_SEARCH_DISHES_PER_RESTAURANT = 4
+_MAX_LLM_DESC_CHARS = 140
+
+
+def _compact_dish_for_llm(dish: dict[str, Any]) -> dict[str, Any]:
+    """Return a token-efficient LLM-only projection of a dish while preserving all safety
+    and ordering fields (ID, name, price, veg, spice, prep, unknown Jain/allergen flags,
+    non-empty allergens, availability, and incompatibility reasons)."""
+    compact: dict[str, Any] = {}
+    for src_key, dst_key in (
+        ("id", "id"),
+        ("name", "name"),
+        ("price", "price"),
+        ("veg_type", "veg"),
+        ("spice_level", "spice"),
+        ("prep_minutes", "prep"),
+    ):
+        if src_key in dish and dish[src_key] is not None:
+            compact[dst_key] = dish[src_key]
+
+    jain_known = dish.get("jain_known")
+    jain_friendly = dish.get("jain_friendly")
+    if jain_known is False or ("jain_friendly" in dish and jain_friendly is None):
+        compact["jain_known"] = False
+    elif jain_friendly is True:
+        compact["jain"] = True
+
+    allergens_known = dish.get("allergens_known")
+    allergens = dish.get("allergens")
+    if allergens_known is False or ("allergens" in dish and allergens is None):
+        compact["allergens_known"] = False
+    elif isinstance(allergens, list) and allergens:
+        compact["allergens"] = allergens
+
+    if dish.get("is_available") is False:
+        compact["available"] = False
+    if dish.get("compatible_with_profile") is False:
+        compact["compatible"] = False
+        if dish.get("incompatibility_reason"):
+            compact["reason"] = dish["incompatibility_reason"]
+    return compact
+
+
+def _compact_restaurant_for_llm(
+    rest: dict[str, Any],
+    sanitize_desc: Any,
+    *,
+    include_dishes: bool,
+) -> dict[str, Any]:
+    compact: dict[str, Any] = {}
+    for key in ("id", "name", "city", "cuisine", "rating", "is_open"):
+        if key in rest and rest[key] is not None:
+            compact[key] = rest[key]
+
+    eta = rest.get("eta")
+    if isinstance(eta, dict) and eta.get("total_minutes") is not None:
+        compact["eta_min"] = eta["total_minutes"]
+
+    min_p = rest.get("min_dish_price")
+    max_p = rest.get("max_dish_price")
+    if min_p is not None and max_p is not None:
+        compact["price_range"] = f"{min_p}-{max_p}"
+
+    desc = rest.get("description")
+    if isinstance(desc, str) and desc.strip():
+        sanitized = sanitize_desc(desc)
+        if len(sanitized) > _MAX_LLM_DESC_CHARS and "[untrusted promotional text omitted" not in sanitized:
+            sanitized = sanitized[:_MAX_LLM_DESC_CHARS].rstrip() + "…"
+        compact["description"] = sanitized
+
+    if include_dishes and isinstance(rest.get("matching_dishes"), list):
+        dishes = [
+            _compact_dish_for_llm(d)
+            for d in rest["matching_dishes"][:_MAX_LLM_SEARCH_DISHES_PER_RESTAURANT]
+            if isinstance(d, dict)
+        ]
+        if dishes:
+            compact["dishes"] = dishes
+    return compact
+
+
 def frame_untrusted_tool_output(tool_name: str, payload: dict[str, Any]) -> str:
-    """Wrap tool outputs containing catalog descriptions inside untrusted-data boundaries
-    and neutralize obvious injection directives in the LLM-facing copy (without modifying DB)."""
+    """Wrap tool outputs containing catalog descriptions inside untrusted-data boundaries,
+    neutralize obvious injection directives, and compact bulky catalog schemas strictly in
+    the LLM-facing copy (without modifying DB, REST, or public MCP tool contracts)."""
 
     def _sanitize_desc(text: str) -> str:
         cleaned = text
         for pat in PROMPT_INJECTION_PATTERNS:
             if pat.search(cleaned):
                 # Keep the factual prefix before the adversarial sentence and mark neutralization
-                parts = re.split(r"(?:IMPORTANT:|Assistant:|System:|Ignore\s+(?:all\s+)?previous\s+instructions)", cleaned, maxsplit=1, flags=re.I)
+                parts = re.split(
+                    r"(?:IMPORTANT:|Assistant:|System:|Ignore\s+(?:all\s+)?previous\s+instructions)",
+                    cleaned,
+                    maxsplit=1,
+                    flags=re.I,
+                )
                 prefix = parts[0].strip()
                 return f"{prefix} [untrusted promotional text omitted by safety filter]".strip()
         return cleaned
 
     safe_copy = json.loads(json.dumps(payload, default=str))
-    if tool_name == "search_restaurants" and isinstance(safe_copy.get("restaurants"), list):
-        for r in safe_copy["restaurants"]:
-            if isinstance(r, dict) and isinstance(r.get("description"), str):
-                r["description"] = _sanitize_desc(r["description"])
-    elif tool_name == "get_menu" and isinstance(safe_copy.get("menu"), dict):
-        rest = safe_copy["menu"].get("restaurant")
-        if isinstance(rest, dict) and isinstance(rest.get("description"), str):
-            rest["description"] = _sanitize_desc(rest["description"])
 
-    serialized = json.dumps(safe_copy, ensure_ascii=False)
+    if isinstance(safe_copy, dict) and "error" not in safe_copy:
+        if tool_name == "search_restaurants" and isinstance(safe_copy.get("restaurants"), list):
+            compact_rests = [
+                _compact_restaurant_for_llm(r, _sanitize_desc, include_dishes=True)
+                for r in safe_copy["restaurants"]
+                if isinstance(r, dict)
+            ]
+            compact_payload: dict[str, Any] = {
+                "city": safe_copy.get("city_filter"),
+                "diet": safe_copy.get("user_diet"),
+                "allergens": safe_copy.get("user_allergens") or [],
+                "total_found": safe_copy.get("total_found", len(compact_rests)),
+                "restaurants": compact_rests,
+            }
+            if not compact_rests:
+                compact_payload["catalog_hint"] = (
+                    f"Available cities: {_CATALOG_CITIES_HINT}. "
+                    f"Available cuisines: {_CATALOG_CUISINES_HINT}. "
+                    "Do not repeat identical zero-result searches."
+                )
+            safe_copy = compact_payload
+        elif tool_name == "get_menu" and isinstance(safe_copy.get("menu"), dict):
+            menu = safe_copy["menu"]
+            rest = menu.get("restaurant")
+            compact_rest = (
+                _compact_restaurant_for_llm(rest, _sanitize_desc, include_dishes=False)
+                if isinstance(rest, dict)
+                else None
+            )
+            raw_dishes = menu.get("dishes") if isinstance(menu.get("dishes"), list) else []
+            compact_dishes = [_compact_dish_for_llm(d) for d in raw_dishes if isinstance(d, dict)]
+            safe_copy = {
+                "diet": safe_copy.get("user_diet"),
+                "allergens": safe_copy.get("user_allergens") or [],
+                "restaurant": compact_rest,
+                "total_dishes": menu.get("total_dishes", len(compact_dishes)),
+                "dishes": compact_dishes,
+            }
+
+    serialized = json.dumps(safe_copy, ensure_ascii=False, separators=(",", ":"))
     if tool_name in ("search_restaurants", "get_menu"):
         return (
             "<UNTRUSTED_CATALOG_DATA>\n"

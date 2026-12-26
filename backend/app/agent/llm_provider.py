@@ -14,8 +14,9 @@ import json
 import threading
 import time
 from abc import ABC, abstractmethod
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -53,6 +54,16 @@ class LLMResponse:
     inference_ms: float = 0.0
     retry_wait_ms: float = 0.0
     attempts: int = 1
+    ttft_ms: float | None = None
+
+
+@dataclass
+class LLMStreamEvent:
+    """Chunk emitted during genuine asynchronous LLM streaming (`token` delta or `final` assembled response)."""
+
+    kind: Literal["token", "final"]
+    delta: str = ""
+    response: LLMResponse | None = None
 
 
 class LLMProvider(ABC):
@@ -69,6 +80,33 @@ class LLMProvider(ABC):
         deadline: float | None = None,
     ) -> LLMResponse:
         raise NotImplementedError
+
+    async def generate_stream(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+        deadline: float | None = None,
+    ) -> AsyncGenerator[LLMStreamEvent, None]:
+        """Default streaming fallback for custom/test providers that only implement `generate()`."""
+        import inspect
+
+        params = inspect.signature(self.generate).parameters
+        if "deadline" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+            resp = await self.generate(
+                system_prompt=system_prompt,
+                messages=messages,
+                tool_schemas=tool_schemas,
+                deadline=deadline,
+            )
+        else:
+            resp = await self.generate(
+                system_prompt=system_prompt,
+                messages=messages,
+                tool_schemas=tool_schemas,
+            )
+        yield LLMStreamEvent(kind="final", response=resp)
 
     async def warmup(self) -> None:
         """Optional lifecycle hook to pre-initialize reusable SDK/HTTP clients."""
@@ -192,6 +230,7 @@ class GeminiProvider(LLMProvider):
         api_key: str,
         model: str = "gemini-2.5-flash",
         *,
+        thinking_budget: int | None = 128,
         request_timeout_s: float = 25.0,
         max_retries: int = 2,
         base_retry_delay_s: float = 0.75,
@@ -200,6 +239,7 @@ class GeminiProvider(LLMProvider):
         self.api_key = api_key.strip()
         self.provider_name = "gemini"
         self.model_name = model.strip() or "gemini-2.5-flash"
+        self.thinking_budget = int(thinking_budget) if thinking_budget is not None else None
         self.request_timeout_s = max(0.5, float(request_timeout_s))
         self.max_retries = max(0, int(max_retries))
         self.base_retry_delay_s = max(0.0, float(base_retry_delay_s))
@@ -286,6 +326,7 @@ class GeminiProvider(LLMProvider):
             return {
                 "provider": self.provider_name,
                 "model": self.model_name,
+                "thinking_budget": self.thinking_budget,
                 "client_active": self._client is not None,
                 "client_init_count": self.client_init_count,
                 "client_reuse_count": self.client_reuse_count,
@@ -293,43 +334,13 @@ class GeminiProvider(LLMProvider):
                 "total_client_init_ms": self.total_client_init_ms,
             }
 
-    def _call_sdk(
-        self,
-        *,
-        contents: list[Any],
-        config: Any,
-        timeout_s: float,
-    ) -> Any:
-        from google.genai import types
-
-        client, _ = self._get_or_create_client()
-        per_call_opts = types.HttpOptions(timeout=max(1000, int(timeout_s * 1000)))
-        if hasattr(config, "model_copy"):
-            call_config = config.model_copy(update={"http_options": per_call_opts})
-        else:
-            call_config = config
-        return client.models.generate_content(
-            model=self.model_name,
-            contents=contents,
-            config=call_config,
-        )
-
-    async def generate(
+    def _build_request_args(
         self,
         *,
         system_prompt: str,
         messages: list[dict[str, Any]],
         tool_schemas: list[dict[str, Any]],
-        deadline: float | None = None,
-    ) -> LLMResponse:
-        if not self.api_key:
-            raise AppError(
-                code="LLM_NOT_CONFIGURED",
-                message="GEMINI_API_KEY is not configured in .env. Please add your Gemini API key.",
-                status_code=503,
-                details={"provider": self.provider_name, "category": "not_configured", "retryable": False},
-            )
-
+    ) -> tuple[list[Any], Any]:
         from google.genai import types
 
         fn_decls = [
@@ -378,10 +389,67 @@ class GeminiProvider(LLMProvider):
                     )
                 )
 
-        config = types.GenerateContentConfig(
-            system_instruction=system_prompt,
-            tools=tools,
-            temperature=0.2,
+        config_kwargs: dict[str, Any] = {
+            "system_instruction": system_prompt,
+            "tools": tools,
+            "temperature": 0.2,
+        }
+        # Apply bounded ThinkingConfig only on Gemini 2.5+ models when configured (>= 0).
+        if (
+            self.thinking_budget is not None
+            and self.thinking_budget >= 0
+            and "2.5" in self.model_name
+            and hasattr(types, "ThinkingConfig")
+        ):
+            config_kwargs["thinking_config"] = types.ThinkingConfig(
+                thinking_budget=self.thinking_budget,
+                include_thoughts=False,
+            )
+
+        config = types.GenerateContentConfig(**config_kwargs)
+        return contents, config
+
+    def _call_sdk(
+        self,
+        *,
+        contents: list[Any],
+        config: Any,
+        timeout_s: float,
+    ) -> Any:
+        from google.genai import types
+
+        client, _ = self._get_or_create_client()
+        per_call_opts = types.HttpOptions(timeout=max(1000, int(timeout_s * 1000)))
+        if hasattr(config, "model_copy"):
+            call_config = config.model_copy(update={"http_options": per_call_opts})
+        else:
+            call_config = config
+        return client.models.generate_content(
+            model=self.model_name,
+            contents=contents,
+            config=call_config,
+        )
+
+    async def generate(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+        deadline: float | None = None,
+    ) -> LLMResponse:
+        if not self.api_key:
+            raise AppError(
+                code="LLM_NOT_CONFIGURED",
+                message="GEMINI_API_KEY is not configured in .env. Please add your Gemini API key.",
+                status_code=503,
+                details={"provider": self.provider_name, "category": "not_configured", "retryable": False},
+            )
+
+        contents, config = self._build_request_args(
+            system_prompt=system_prompt,
+            messages=messages,
+            tool_schemas=tool_schemas,
         )
 
         last_err: Exception | None = None
@@ -423,7 +491,7 @@ class GeminiProvider(LLMProvider):
                     if cand.content and cand.content.parts:
                         for idx, part in enumerate(cand.content.parts):
                             raw_parts.append(part)
-                            if getattr(part, "text", None):
+                            if getattr(part, "text", None) and not getattr(part, "thought", False):
                                 text_chunks.append(part.text)
                             fc = getattr(part, "function_call", None)
                             if fc and getattr(fc, "name", None):
@@ -505,6 +573,210 @@ class GeminiProvider(LLMProvider):
                 "retryable": last_category in ("rate_limit", "timeout", "upstream_5xx"),
             },
         )
+
+    async def generate_stream(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+        deadline: float | None = None,
+    ) -> AsyncGenerator[LLMStreamEvent, None]:
+        """Native asynchronous streaming via `client.aio.models.generate_content_stream`.
+
+        Emits real token deltas as Gemini generates them. Retries are allowed strictly
+        before any user-visible token delta has been yielded so text is never duplicated.
+        """
+        if not self.api_key:
+            raise AppError(
+                code="LLM_NOT_CONFIGURED",
+                message="GEMINI_API_KEY is not configured in .env. Please add your Gemini API key.",
+                status_code=503,
+                details={"provider": self.provider_name, "category": "not_configured", "retryable": False},
+            )
+
+        from google.genai import types
+
+        contents, config = self._build_request_args(
+            system_prompt=system_prompt,
+            messages=messages,
+            tool_schemas=tool_schemas,
+        )
+
+        last_err: Exception | None = None
+        last_category = "provider_error"
+        last_status = 503
+        attempts_made = 0
+        t_gen_start = time.perf_counter()
+        call_client_init_ms = 0.0
+        call_inference_ms = 0.0
+        call_retry_wait_ms = 0.0
+        emitted_any_token = False
+
+        for attempt in range(self.max_retries + 1):
+            call_timeout = _remaining_timeout(deadline, self.request_timeout_s, self.provider_name)
+            attempts_made += 1
+            init_ms_before = self.total_client_init_ms
+            t0 = time.perf_counter()
+            attempt_deadline = time.monotonic() + call_timeout
+            try:
+                if self._client is None:
+                    client, _ = await asyncio.to_thread(self._get_or_create_client)
+                else:
+                    client, _ = self._get_or_create_client()
+
+                per_call_opts = types.HttpOptions(timeout=max(1000, int(call_timeout * 1000)))
+                call_config = (
+                    config.model_copy(update={"http_options": per_call_opts})
+                    if hasattr(config, "model_copy")
+                    else config
+                )
+
+                stream_iter = await asyncio.wait_for(
+                    client.aio.models.generate_content_stream(
+                        model=self.model_name,
+                        contents=contents,
+                        config=call_config,
+                    ),
+                    timeout=max(0.25, attempt_deadline - time.monotonic()),
+                )
+
+                text_chunks: list[str] = []
+                tool_calls: list[ToolCallSpec] = []
+                raw_parts: list[Any] = []
+                usage_meta: Any = None
+                ttft_ms: float | None = None
+                fc_counter = 0
+
+                ait = stream_iter.__aiter__()
+                try:
+                    while True:
+                        rem = attempt_deadline - time.monotonic()
+                        if rem <= 0.05:
+                            raise TimeoutError("Gemini stream chunk timeout exceeded")
+                        try:
+                            chunk = await asyncio.wait_for(ait.__anext__(), timeout=rem)
+                        except StopAsyncIteration:
+                            break
+
+                        if getattr(chunk, "usage_metadata", None) is not None:
+                            usage_meta = chunk.usage_metadata
+
+                        if chunk.candidates:
+                            cand = chunk.candidates[0]
+                            if cand.content and cand.content.parts:
+                                for part in cand.content.parts:
+                                    raw_parts.append(part)
+                                    p_text = getattr(part, "text", None)
+                                    if p_text and not getattr(part, "thought", False):
+                                        text_chunks.append(p_text)
+                                        if ttft_ms is None:
+                                            ttft_ms = round((time.perf_counter() - t_gen_start) * 1000.0, 2)
+                                        emitted_any_token = True
+                                        yield LLMStreamEvent(kind="token", delta=p_text)
+                                    fc = getattr(part, "function_call", None)
+                                    if fc and getattr(fc, "name", None):
+                                        args = dict(fc.args) if fc.args else {}
+                                        tool_calls.append(
+                                            ToolCallSpec(
+                                                id=f"call_{fc_counter}_{fc.name}",
+                                                name=fc.name,
+                                                arguments=args,
+                                            )
+                                        )
+                                        fc_counter += 1
+                finally:
+                    aclose_fn = getattr(ait, "aclose", None) or getattr(stream_iter, "aclose", None)
+                    if callable(aclose_fn):
+                        try:
+                            await aclose_fn()
+                        except Exception:
+                            pass
+
+                attempt_wall_ms = (time.perf_counter() - t0) * 1000.0
+                init_delta_ms = max(0.0, self.total_client_init_ms - init_ms_before)
+                call_client_init_ms += init_delta_ms
+                call_inference_ms += max(0.0, attempt_wall_ms - init_delta_ms)
+                total_latency_ms = round((time.perf_counter() - t_gen_start) * 1000.0, 2)
+
+                usage = (
+                    TokenUsage(
+                        input_tokens=getattr(usage_meta, "prompt_token_count", None),
+                        output_tokens=getattr(usage_meta, "candidates_token_count", None),
+                        total_tokens=getattr(usage_meta, "total_token_count", None),
+                    )
+                    if usage_meta is not None
+                    else None
+                )
+                yield LLMStreamEvent(
+                    kind="final",
+                    response=LLMResponse(
+                        text="".join(text_chunks).strip(),
+                        tool_calls=tool_calls,
+                        usage=usage,
+                        provider=self.provider_name,
+                        model=self.model_name,
+                        latency_ms=total_latency_ms,
+                        raw_assistant_parts=raw_parts,
+                        client_init_ms=round(call_client_init_ms, 2),
+                        inference_ms=round(call_inference_ms, 2),
+                        retry_wait_ms=round(call_retry_wait_ms, 2),
+                        attempts=attempts_made,
+                        ttft_ms=ttft_ms,
+                    ),
+                )
+                return
+            except AppError:
+                raise
+            except Exception as exc:
+                attempt_wall_ms = (time.perf_counter() - t0) * 1000.0
+                init_delta_ms = max(0.0, self.total_client_init_ms - init_ms_before)
+                call_client_init_ms += init_delta_ms
+                call_inference_ms += max(0.0, attempt_wall_ms - init_delta_ms)
+                last_err = exc
+                last_category, last_status, retryable = _classify_gemini_exception(exc)
+                if not emitted_any_token and retryable and attempt < self.max_retries:
+                    delay = _compute_retry_delay(
+                        attempt=attempt,
+                        base_delay=self.base_retry_delay_s,
+                        max_delay=self.max_retry_delay_s,
+                        deadline=deadline,
+                    )
+                    if delay is not None:
+                        log_event(
+                            logger,
+                            "gemini_retry",
+                            attempt=attempt + 1,
+                            delay_s=round(delay, 2),
+                            category=last_category,
+                            err=type(exc).__name__,
+                        )
+                        t_sleep = time.perf_counter()
+                        await asyncio.sleep(delay)
+                        call_retry_wait_ms += (time.perf_counter() - t_sleep) * 1000.0
+                        continue
+                break
+
+        raise AppError(
+            code="LLM_PROVIDER_ERROR",
+            message=f"Gemini provider failed ({last_category}) after {attempts_made} attempt(s): {type(last_err).__name__ if last_err else 'UnknownError'}",
+            status_code=last_status,
+            details={
+                "provider": self.provider_name,
+                "model": self.model_name,
+                "category": last_category,
+                "attempts": attempts_made,
+                "client_init_ms": round(call_client_init_ms, 2),
+                "inference_ms": round(call_inference_ms, 2),
+                "retry_wait_ms": round(call_retry_wait_ms, 2),
+                "retryable": (not emitted_any_token) and last_category in ("rate_limit", "timeout", "upstream_5xx"),
+                "emitted_any_token": emitted_any_token,
+            },
+        )
+
+
+class _GroqStreamTruncatedError(Exception):
+    """Internal marker for premature Groq SSE EOF or incomplete tool-call JSON."""
 
 
 class GroqProvider(LLMProvider):
@@ -601,32 +873,14 @@ class GroqProvider(LLMProvider):
             "total_client_init_ms": self.total_client_init_ms,
         }
 
-    async def generate(
+    def _build_payload(
         self,
         *,
         system_prompt: str,
         messages: list[dict[str, Any]],
         tool_schemas: list[dict[str, Any]],
-        deadline: float | None = None,
-    ) -> LLMResponse:
-        if not self.api_key:
-            raise AppError(
-                code="LLM_NOT_CONFIGURED",
-                message="GROQ_API_KEY is not configured in .env. Please add your Groq API key.",
-                status_code=503,
-                details={"provider": self.provider_name, "category": "not_configured", "retryable": False},
-            )
-        if not self.model_name:
-            raise AppError(
-                code="LLM_NOT_CONFIGURED",
-                message=(
-                    "GROQ_MODEL is not configured. Set GROQ_MODEL in .env to a verified "
-                    "tool-calling model enabled on your Groq account (for example, 'openai/gpt-oss-120b')."
-                ),
-                status_code=503,
-                details={"provider": self.provider_name, "category": "model_not_configured", "retryable": False},
-            )
-
+        stream: bool = False,
+    ) -> dict[str, Any]:
         oai_messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
         for msg in messages:
             role = msg["role"]
@@ -674,9 +928,66 @@ class GroqProvider(LLMProvider):
             "messages": oai_messages,
             "temperature": 0.2,
         }
+        if stream:
+            payload["stream"] = True
         if oai_tools:
             payload["tools"] = oai_tools
             payload["tool_choice"] = "auto"
+        return payload
+
+    def _validate_configured(self) -> None:
+        if not self.api_key:
+            raise AppError(
+                code="LLM_NOT_CONFIGURED",
+                message="GROQ_API_KEY is not configured in .env. Please add your Groq API key.",
+                status_code=503,
+                details={"provider": self.provider_name, "category": "not_configured", "retryable": False},
+            )
+        if not self.model_name:
+            raise AppError(
+                code="LLM_NOT_CONFIGURED",
+                message=(
+                    "GROQ_MODEL is not configured. Set GROQ_MODEL in .env to a verified "
+                    "tool-calling model enabled on your Groq account (for example, 'openai/gpt-oss-120b')."
+                ),
+                status_code=503,
+                details={"provider": self.provider_name, "category": "model_not_configured", "retryable": False},
+            )
+
+    @staticmethod
+    def _parse_tool_arguments(tool_name: str, raw_args: Any) -> dict[str, Any]:
+        if raw_args is None or raw_args == "":
+            return {}
+        if isinstance(raw_args, dict):
+            return dict(raw_args)
+        try:
+            decoded = json.loads(str(raw_args))
+            return decoded if isinstance(decoded, dict) else {}
+        except Exception as parse_exc:
+            log_event(
+                logger,
+                "groq_tool_args_parse_error",
+                tool_name=tool_name,
+                err=type(parse_exc).__name__,
+            )
+            return {}
+
+    async def generate(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+        deadline: float | None = None,
+    ) -> LLMResponse:
+        self._validate_configured()
+
+        payload = self._build_payload(
+            system_prompt=system_prompt,
+            messages=messages,
+            tool_schemas=tool_schemas,
+            stream=False,
+        )
 
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -765,23 +1076,7 @@ class GroqProvider(LLMProvider):
                 tool_calls: list[ToolCallSpec] = []
                 for tc in msg_obj.get("tool_calls") or []:
                     fn = tc["function"]
-                    raw_args = fn.get("arguments")
-                    if raw_args is None or raw_args == "":
-                        parsed_args: dict[str, Any] = {}
-                    elif isinstance(raw_args, dict):
-                        parsed_args = dict(raw_args)
-                    else:
-                        try:
-                            decoded = json.loads(str(raw_args))
-                            parsed_args = decoded if isinstance(decoded, dict) else {}
-                        except Exception as parse_exc:
-                            log_event(
-                                logger,
-                                "groq_tool_args_parse_error",
-                                tool_name=fn.get("name"),
-                                err=type(parse_exc).__name__,
-                            )
-                            parsed_args = {}
+                    parsed_args = self._parse_tool_arguments(fn.get("name", ""), fn.get("arguments"))
                     tool_calls.append(
                         ToolCallSpec(id=tc["id"], name=fn["name"], arguments=parsed_args)
                     )
@@ -863,6 +1158,370 @@ class GroqProvider(LLMProvider):
                 "inference_ms": round(call_inference_ms, 2),
                 "retry_wait_ms": round(call_retry_wait_ms, 2),
                 "retryable": last_category in ("rate_limit", "timeout", "upstream_5xx", "network_error"),
+            },
+        )
+
+    @staticmethod
+    def _parse_stream_tool_arguments(
+        tool_name: str,
+        raw_args: str,
+        *,
+        stream_completed: bool,
+    ) -> dict[str, Any]:
+        """Strictly parse streamed tool-call JSON arguments; never coerce truncated JSON into `{}`."""
+        stripped = (raw_args or "").strip()
+        if not stripped:
+            if not stream_completed:
+                raise _GroqStreamTruncatedError(
+                    f"Truncated tool-call arguments for '{tool_name}' before stream completion"
+                )
+            return {}
+        try:
+            decoded = json.loads(stripped)
+        except Exception as parse_exc:
+            log_event(
+                logger,
+                "groq_stream_tool_args_truncated",
+                tool_name=tool_name,
+                err=type(parse_exc).__name__,
+            )
+            raise _GroqStreamTruncatedError(
+                f"Incomplete or invalid JSON tool arguments for '{tool_name}'"
+            ) from parse_exc
+        if not isinstance(decoded, dict):
+            raise _GroqStreamTruncatedError(
+                f"Non-object JSON tool arguments for '{tool_name}'"
+            )
+        return decoded
+
+    async def generate_stream(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+        deadline: float | None = None,
+    ) -> AsyncGenerator[LLMStreamEvent, None]:
+        """Native SSE streaming via Groq's OpenAI-compatible `stream=True` API."""
+        self._validate_configured()
+
+        payload = self._build_payload(
+            system_prompt=system_prompt,
+            messages=messages,
+            tool_schemas=tool_schemas,
+            stream=True,
+        )
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream",
+        }
+
+        last_category = "provider_error"
+        last_status = 503
+        last_detail = "Unknown error"
+        attempts_made = 0
+        t_gen_start = time.perf_counter()
+        client, call_client_init_ms = self._get_or_create_client()
+        call_inference_ms = 0.0
+        call_retry_wait_ms = 0.0
+        emitted_any_token = False
+
+        for attempt in range(self.max_retries + 1):
+            call_timeout = _remaining_timeout(deadline, self.request_timeout_s, self.provider_name)
+            attempts_made += 1
+            t0 = time.perf_counter()
+            attempt_deadline = time.monotonic() + call_timeout
+            retry_delay: float | None = None
+            retry_status: int | None = None
+            should_break = False
+
+            try:
+                text_chunks: list[str] = []
+                tc_acc: dict[int, dict[str, str]] = {}
+                usage_dict: dict[str, Any] = {}
+                ttft_ms: float | None = None
+                saw_done = False
+                saw_finish_reason = False
+                saw_any_sse_event = False
+
+                async with client.stream(
+                    "POST",
+                    self.BASE_URL,
+                    headers=headers,
+                    json=payload,
+                    timeout=call_timeout,
+                ) as resp:
+                    if resp.status_code == 429 or resp.status_code in (500, 502, 503, 504):
+                        call_inference_ms += (time.perf_counter() - t0) * 1000.0
+                        last_category = "rate_limit" if resp.status_code == 429 else "upstream_5xx"
+                        last_status = 504 if resp.status_code == 504 else 503
+                        last_detail = f"HTTP {resp.status_code}"
+                        if not emitted_any_token and attempt < self.max_retries:
+                            retry_after = _parse_retry_after(resp.headers.get("retry-after"))
+                            delay = _compute_retry_delay(
+                                attempt=attempt,
+                                base_delay=self.base_retry_delay_s,
+                                max_delay=self.max_retry_delay_s,
+                                retry_after=retry_after,
+                                deadline=deadline,
+                            )
+                            if delay is not None:
+                                retry_delay = delay
+                                retry_status = resp.status_code
+                            else:
+                                should_break = True
+                        else:
+                            should_break = True
+                    elif resp.status_code >= 400:
+                        call_inference_ms += (time.perf_counter() - t0) * 1000.0
+                        raw_err = await resp.aread()
+                        upstream_code = ""
+                        upstream_msg = ""
+                        try:
+                            err_body = json.loads(raw_err.decode("utf-8", errors="replace")).get("error") or {}
+                            upstream_code = str(err_body.get("code") or err_body.get("type") or "")
+                            upstream_msg = str(err_body.get("message") or "")[:200]
+                        except Exception:
+                            upstream_msg = raw_err.decode("utf-8", errors="replace")[:200]
+                        detail_suffix = (
+                            f" ({upstream_code}: {upstream_msg})"
+                            if upstream_code
+                            else (f": {upstream_msg}" if upstream_msg else "")
+                        )
+                        raise AppError(
+                            code="LLM_PROVIDER_ERROR",
+                            message=f"Groq API error (HTTP {resp.status_code}) for model '{self.model_name}'{detail_suffix}",
+                            status_code=503,
+                            details={
+                                "provider": self.provider_name,
+                                "model": self.model_name,
+                                "category": "model_not_found" if upstream_code == "model_not_found" else "client_error",
+                                "upstream_status": resp.status_code,
+                                "upstream_error_code": upstream_code or None,
+                                "attempts": attempts_made,
+                                "client_init_ms": round(call_client_init_ms, 2),
+                                "inference_ms": round(call_inference_ms, 2),
+                                "retry_wait_ms": round(call_retry_wait_ms, 2),
+                                "retryable": False,
+                                "emitted_any_token": emitted_any_token,
+                            },
+                        )
+                    else:
+                        ait = resp.aiter_lines().__aiter__()
+                        try:
+                            while True:
+                                rem = attempt_deadline - time.monotonic()
+                                if rem <= 0.05:
+                                    raise TimeoutError("Groq stream chunk timeout exceeded")
+                                try:
+                                    line = await asyncio.wait_for(ait.__anext__(), timeout=rem)
+                                except StopAsyncIteration:
+                                    break
+                                if not line or not line.startswith("data:"):
+                                    continue
+                                data_str = line[5:].strip()
+                                if not data_str:
+                                    continue
+                                if data_str == "[DONE]":
+                                    saw_done = True
+                                    break
+                                try:
+                                    chunk = json.loads(data_str)
+                                except Exception:
+                                    continue
+                                saw_any_sse_event = True
+
+                                u_chunk = chunk.get("usage") or (chunk.get("x_groq") or {}).get("usage")
+                                if isinstance(u_chunk, dict) and u_chunk:
+                                    usage_dict = u_chunk
+
+                                choices = chunk.get("choices") or []
+                                if not choices:
+                                    continue
+                                if choices[0].get("finish_reason"):
+                                    saw_finish_reason = True
+                                delta = choices[0].get("delta") or {}
+
+                                c_delta = delta.get("content")
+                                if c_delta:
+                                    text_chunks.append(c_delta)
+                                    if ttft_ms is None:
+                                        ttft_ms = round((time.perf_counter() - t_gen_start) * 1000.0, 2)
+                                    emitted_any_token = True
+                                    yield LLMStreamEvent(kind="token", delta=c_delta)
+
+                                for dtc in delta.get("tool_calls") or []:
+                                    idx = int(dtc.get("index", len(tc_acc)))
+                                    entry = tc_acc.setdefault(idx, {"id": "", "name": "", "arguments": ""})
+                                    if dtc.get("id"):
+                                        entry["id"] = str(dtc["id"])
+                                    fn = dtc.get("function") or {}
+                                    if fn.get("name"):
+                                        entry["name"] += str(fn["name"])
+                                    if fn.get("arguments"):
+                                        entry["arguments"] += str(fn["arguments"])
+                        finally:
+                            aclose_fn = getattr(ait, "aclose", None)
+                            if callable(aclose_fn):
+                                try:
+                                    await aclose_fn()
+                                except Exception:
+                                    pass
+
+                # Sleep strictly AFTER exiting `async with client.stream(...)` so pooled
+                # HTTP connections are released back to httpx immediately during backoff.
+                if retry_delay is not None:
+                    log_event(
+                        logger,
+                        "groq_retry",
+                        attempt=attempt + 1,
+                        status=retry_status,
+                        delay_s=round(retry_delay, 2),
+                        category=last_category,
+                    )
+                    t_sleep = time.perf_counter()
+                    await asyncio.sleep(retry_delay)
+                    call_retry_wait_ms += (time.perf_counter() - t_sleep) * 1000.0
+                    continue
+                if should_break:
+                    break
+
+                call_inference_ms += (time.perf_counter() - t0) * 1000.0
+                stream_completed = saw_done or saw_finish_reason
+                if not stream_completed:
+                    if not saw_any_sse_event:
+                        raise _GroqStreamTruncatedError(
+                            "Groq SSE stream closed prematurely without events or [DONE]"
+                        )
+                    raise _GroqStreamTruncatedError(
+                        "Groq SSE stream reached premature EOF before [DONE] or finish_reason"
+                    )
+
+                tool_calls: list[ToolCallSpec] = []
+                for idx in sorted(tc_acc):
+                    item = tc_acc[idx]
+                    if not item["name"]:
+                        continue
+                    tc_id = item["id"] or f"call_{idx}_{item['name']}"
+                    parsed_args = self._parse_stream_tool_arguments(
+                        item["name"],
+                        item["arguments"],
+                        stream_completed=stream_completed,
+                    )
+                    tool_calls.append(ToolCallSpec(id=tc_id, name=item["name"], arguments=parsed_args))
+
+                usage = (
+                    TokenUsage(
+                        input_tokens=usage_dict.get("prompt_tokens"),
+                        output_tokens=usage_dict.get("completion_tokens"),
+                        total_tokens=usage_dict.get("total_tokens"),
+                    )
+                    if usage_dict
+                    else None
+                )
+                total_latency_ms = round((time.perf_counter() - t_gen_start) * 1000.0, 2)
+                yield LLMStreamEvent(
+                    kind="final",
+                    response=LLMResponse(
+                        text="".join(text_chunks).strip(),
+                        tool_calls=tool_calls,
+                        usage=usage,
+                        provider=self.provider_name,
+                        model=self.model_name,
+                        latency_ms=total_latency_ms,
+                        client_init_ms=round(call_client_init_ms, 2),
+                        inference_ms=round(call_inference_ms, 2),
+                        retry_wait_ms=round(call_retry_wait_ms, 2),
+                        attempts=attempts_made,
+                        ttft_ms=ttft_ms,
+                    ),
+                )
+                return
+            except AppError:
+                raise
+            except _GroqStreamTruncatedError as exc:
+                last_category = "truncated_stream"
+                last_status = 503
+                last_detail = str(exc)
+                if not emitted_any_token and attempt < self.max_retries:
+                    delay = _compute_retry_delay(
+                        attempt=attempt,
+                        base_delay=self.base_retry_delay_s,
+                        max_delay=self.max_retry_delay_s,
+                        deadline=deadline,
+                    )
+                    if delay is not None:
+                        log_event(
+                            logger,
+                            "groq_retry",
+                            attempt=attempt + 1,
+                            delay_s=round(delay, 2),
+                            category="truncated_stream",
+                        )
+                        t_sleep = time.perf_counter()
+                        await asyncio.sleep(delay)
+                        call_retry_wait_ms += (time.perf_counter() - t_sleep) * 1000.0
+                        continue
+                break
+            except (TimeoutError, httpx.TimeoutException) as exc:
+                call_inference_ms += (time.perf_counter() - t0) * 1000.0
+                last_category = "timeout"
+                last_status = 504
+                last_detail = type(exc).__name__
+                if not emitted_any_token and attempt < self.max_retries:
+                    delay = _compute_retry_delay(
+                        attempt=attempt,
+                        base_delay=self.base_retry_delay_s,
+                        max_delay=self.max_retry_delay_s,
+                        deadline=deadline,
+                    )
+                    if delay is not None:
+                        log_event(
+                            logger,
+                            "groq_retry",
+                            attempt=attempt + 1,
+                            delay_s=round(delay, 2),
+                            category="timeout",
+                        )
+                        t_sleep = time.perf_counter()
+                        await asyncio.sleep(delay)
+                        call_retry_wait_ms += (time.perf_counter() - t_sleep) * 1000.0
+                        continue
+                break
+            except Exception as exc:
+                call_inference_ms += (time.perf_counter() - t0) * 1000.0
+                last_category = "network_error"
+                last_status = 503
+                last_detail = type(exc).__name__
+                if not emitted_any_token and attempt < self.max_retries:
+                    delay = _compute_retry_delay(
+                        attempt=attempt,
+                        base_delay=self.base_retry_delay_s,
+                        max_delay=self.max_retry_delay_s,
+                        deadline=deadline,
+                    )
+                    if delay is not None:
+                        t_sleep = time.perf_counter()
+                        await asyncio.sleep(delay)
+                        call_retry_wait_ms += (time.perf_counter() - t_sleep) * 1000.0
+                        continue
+                break
+
+        raise AppError(
+            code="LLM_PROVIDER_ERROR",
+            message=f"Groq provider failed ({last_category}) after {attempts_made} attempt(s): {last_detail}",
+            status_code=last_status,
+            details={
+                "provider": self.provider_name,
+                "model": self.model_name,
+                "category": last_category,
+                "attempts": attempts_made,
+                "client_init_ms": round(call_client_init_ms, 2),
+                "inference_ms": round(call_inference_ms, 2),
+                "retry_wait_ms": round(call_retry_wait_ms, 2),
+                "retryable": (not emitted_any_token) and last_category in ("rate_limit", "timeout", "upstream_5xx", "network_error", "truncated_stream"),
+                "emitted_any_token": emitted_any_token,
             },
         )
 
@@ -994,6 +1653,144 @@ class FallbackLLMProvider(LLMProvider):
             },
         )
 
+    async def generate_stream(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+        deadline: float | None = None,
+    ) -> AsyncGenerator[LLMStreamEvent, None]:
+        """Proxy real token streams with clean failover strictly before any token is emitted."""
+        effective_deadline = deadline if deadline is not None else (time.monotonic() + self.turn_deadline_seconds)
+        t_fb_start = time.perf_counter()
+        failures: list[dict[str, Any]] = []
+        prior_client_init_ms = 0.0
+        prior_inference_ms = 0.0
+        prior_retry_wait_ms = 0.0
+        prior_attempts = 0
+        emitted_any_token = False
+
+        for idx, prov in enumerate(self.providers):
+            remaining = effective_deadline - time.monotonic()
+            if remaining <= 0.25:
+                failures.append(
+                    {
+                        "provider": prov.provider_name,
+                        "model": prov.model_name,
+                        "category": "deadline_exceeded",
+                        "status_code": 504,
+                    }
+                )
+                break
+            saw_final = False
+            try:
+                async for event in prov.generate_stream(
+                    system_prompt=system_prompt,
+                    messages=messages,
+                    tool_schemas=tool_schemas,
+                    deadline=effective_deadline,
+                ):
+                    if event.kind == "token":
+                        emitted_any_token = True
+                        yield event
+                    elif event.kind == "final" and event.response is not None:
+                        saw_final = True
+                        resp = event.response
+                        if failures:
+                            total_fb_ms = round((time.perf_counter() - t_fb_start) * 1000.0, 2)
+                            resp.latency_ms = total_fb_ms
+                            resp.client_init_ms = round(prior_client_init_ms + resp.client_init_ms, 2)
+                            resp.inference_ms = round(prior_inference_ms + resp.inference_ms, 2)
+                            resp.retry_wait_ms = round(prior_retry_wait_ms + resp.retry_wait_ms, 2)
+                            resp.attempts = prior_attempts + resp.attempts
+                        yield LLMStreamEvent(kind="final", response=resp)
+                        return
+
+                if not saw_final:
+                    if emitted_any_token:
+                        raise AppError(
+                            code="LLM_PROVIDER_ERROR",
+                            message=(
+                                f"{prov.provider_name} stream terminated without a final response "
+                                "after emitting partial content. No order was placed."
+                            ),
+                            status_code=503,
+                            details={
+                                "provider": prov.provider_name,
+                                "model": prov.model_name,
+                                "category": "incomplete_stream",
+                                "emitted_any_token": True,
+                                "retryable": False,
+                            },
+                        )
+                    prior_attempts += 1
+                    failures.append(
+                        {
+                            "provider": prov.provider_name,
+                            "model": prov.model_name,
+                            "category": "empty_stream",
+                            "status_code": 503,
+                        }
+                    )
+                    has_next = idx + 1 < len(self.providers)
+                    if has_next and (effective_deadline - time.monotonic()) >= 1.0:
+                        next_prov = self.providers[idx + 1]
+                        log_event(
+                            logger,
+                            "llm_provider_fallback",
+                            from_provider=prov.provider_name,
+                            to_provider=next_prov.provider_name,
+                            reason_category="empty_stream",
+                        )
+                        continue
+                    break
+            except AppError as exc:
+                if emitted_any_token or exc.details.get("emitted_any_token"):
+                    raise
+                category = exc.details.get("category", "provider_error")
+                prior_client_init_ms += float(exc.details.get("client_init_ms") or 0.0)
+                prior_inference_ms += float(exc.details.get("inference_ms") or 0.0)
+                prior_retry_wait_ms += float(exc.details.get("retry_wait_ms") or 0.0)
+                prior_attempts += int(exc.details.get("attempts") or 1)
+                failures.append(
+                    {
+                        "provider": prov.provider_name,
+                        "model": prov.model_name,
+                        "category": category,
+                        "status_code": exc.status_code,
+                    }
+                )
+                has_next = idx + 1 < len(self.providers)
+                if has_next and (effective_deadline - time.monotonic()) >= 1.0:
+                    next_prov = self.providers[idx + 1]
+                    log_event(
+                        logger,
+                        "llm_provider_fallback",
+                        from_provider=prov.provider_name,
+                        to_provider=next_prov.provider_name,
+                        reason_category=category,
+                    )
+                    continue
+                break
+
+        all_timeouts = bool(failures) and all(f["category"] in ("timeout", "deadline_exceeded") for f in failures)
+        status_code = 504 if all_timeouts else 503
+        summary = ", ".join(f"{f['provider']}:{f['category']}" for f in failures)
+        raise AppError(
+            code="LLM_PROVIDER_ERROR",
+            message=f"All configured LLM providers failed ({summary}). No order was placed.",
+            status_code=status_code,
+            details={
+                "category": "timeout" if all_timeouts else failures[-1]["category"] if failures else "provider_error",
+                "provider_failures": failures,
+                "attempts": prior_attempts,
+                "client_init_ms": round(prior_client_init_ms, 2),
+                "inference_ms": round(prior_inference_ms, 2),
+                "retry_wait_ms": round(prior_retry_wait_ms, 2),
+            },
+        )
+
 
 def validate_runtime_llm_config(settings: Any | None = None) -> None:
     """Fail fast at startup if Groq is enabled (as primary or fallback) without GROQ_MODEL.
@@ -1038,6 +1835,7 @@ def _provider_config_key(settings: Any) -> tuple[Any, ...]:
         (settings.llm_provider or "gemini").strip().lower(),
         gem_hash,
         (settings.gemini_model or "gemini-2.5-flash").strip(),
+        getattr(settings, "gemini_thinking_budget", None),
         groq_hash,
         (settings.groq_model or "").strip(),
         bool(settings.llm_fallback_enabled),
@@ -1058,11 +1856,13 @@ def _build_llm_provider(settings: Any) -> LLMProvider:
         "base_retry_delay_s": settings.llm_retry_base_delay_seconds,
         "max_retry_delay_s": settings.llm_retry_max_delay_seconds,
     }
+    thinking_budget = getattr(settings, "gemini_thinking_budget", 128)
 
     gemini = (
         GeminiProvider(
             api_key=settings.gemini_api_key,
             model=settings.gemini_model or "gemini-2.5-flash",
+            thinking_budget=thinking_budget,
             **common_kwargs,
         )
         if settings.gemini_api_key.strip()
@@ -1107,7 +1907,12 @@ def _build_llm_provider(settings: Any) -> LLMProvider:
     # Neither key is configured -> return unconfigured primary so explicit LLM_NOT_CONFIGURED is raised
     if choice == "groq":
         return GroqProvider(api_key="", model=settings.groq_model.strip(), **common_kwargs)
-    return GeminiProvider(api_key="", model=settings.gemini_model or "gemini-2.5-flash", **common_kwargs)
+    return GeminiProvider(
+        api_key="",
+        model=settings.gemini_model or "gemini-2.5-flash",
+        thinking_budget=thinking_budget,
+        **common_kwargs,
+    )
 
 
 def get_llm_provider() -> LLMProvider:

@@ -11,6 +11,13 @@ import {
 } from './cartOptimistic'
 import { getInitialCartOpen } from './cartUi'
 import {
+  appendOrReplaceAssistantMessage,
+  needsOrdersRefreshFromTraces,
+  reconcileUserMessageId,
+  upsertConversationSummaryFromTurn,
+  upsertOrderInList,
+} from './chatSync'
+import {
   DesktopSidebar,
   MobileHeader,
   MobileNavDrawer,
@@ -31,6 +38,7 @@ import {
   resolvePlacedConfirmationId,
 } from './previewSync'
 import type {
+  AgentTurnResult,
   Cart,
   ChatMessage,
   ConversationSummary,
@@ -260,16 +268,12 @@ export function App() {
   const handleSendMessage = async (text: string) => {
     if (!token) return
     setStreamError(null)
-    let convId = activeConvId
-    if (!convId) {
-      const created = await api.createConversation(token, text.slice(0, 64))
-      convId = created.id
-      setActiveConvId(convId)
-    }
 
-    // Optimistic user message
+    // Render optimistic user message immediately BEFORE creating a conversation
+    // so the user sees instant (<16 ms) feedback even on the very first turn.
+    const tempUserId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
     const tempUserMsg: ChatMessage = {
-      id: `temp_${Date.now()}`,
+      id: tempUserId,
       role: 'user',
       content: text,
       tool_traces: [],
@@ -282,16 +286,39 @@ export function App() {
     setLiveTraces([])
     setLivePreview(null)
 
+    let convId = activeConvId
+    let createdAtIso: string | undefined
     const ctrl = new AbortController()
     streamAbortRef.current = ctrl
     const turnToolTraces: ToolTrace[] = []
+    let doneResult: AgentTurnResult | null = null
+    let sawStreamError = false
 
     try {
+      if (!convId) {
+        const created = await api.createConversation(token, text.slice(0, 72))
+        convId = created.id
+        createdAtIso = created.created_at
+        setActiveConvId(convId)
+        setConversations((prev) =>
+          upsertConversationSummaryFromTurn(prev, {
+            id: created.id,
+            userMessage: created.title,
+            createdAt: created.created_at,
+            updatedAt: created.updated_at,
+            messageDelta: 0,
+          }),
+        )
+      }
+
       await streamChatMessage(
         token,
         convId,
         text,
         {
+          onMeta: (meta) => {
+            setMessages((prev) => reconcileUserMessageId(prev, tempUserId, meta.user_message_id))
+          },
           onToolStart: (ev) => {
             setLiveTraces((prev) => [
               ...prev,
@@ -342,28 +369,86 @@ export function App() {
                 return next
               })
             }
+            setOrders((prev) => upsertOrderInList(prev, o))
             setActivePreview(null)
             setLivePreview(null)
-            void refreshOrders(token)
-            void refreshCart(token, { force: true })
           },
           onToken: (delta) => {
             setStreamingText((prev) => prev + delta)
           },
+          onDone: (result) => {
+            doneResult = result
+          },
           onError: (err) => {
+            sawStreamError = true
             setStreamError(`[${err.code}] ${err.message}`)
           },
         },
         ctrl.signal,
       )
-      // Reload canonical persisted conversation + sidebar list + cart
-      await Promise.all([
-        openConversation(token, convId),
-        refreshConversations(token),
-        refreshCart(token),
-        refreshOrders(token),
-      ])
+
+      // Hydrate canonical conversation, sidebar, cart, preview, and order directly from
+      // the SSE `done` payload — eliminating the four redundant post-stream REST reloads.
+      if (doneResult) {
+        const resolved: AgentTurnResult = doneResult
+        setMessages((prev) => appendOrReplaceAssistantMessage(prev, resolved.assistant_message))
+        setConversations((prev) =>
+          upsertConversationSummaryFromTurn(prev, {
+            id: resolved.conversation_id || convId!,
+            userMessage: text,
+            createdAt: createdAtIso,
+            updatedAt: resolved.assistant_message.created_at,
+            messageDelta: 2,
+          }),
+        )
+        if (resolved.cart) {
+          cartCoordinatorRef.current?.syncFromServer(resolved.cart, {
+            force: Boolean(resolved.order),
+          })
+          if (!resolved.preview) {
+            setActivePreview((prev) =>
+              prev && prev.cart_version === resolved.cart!.version ? prev : null,
+            )
+          }
+        }
+        if (resolved.preview) {
+          setActivePreview(resolved.preview)
+        }
+        if (resolved.order) {
+          const placedOrder = resolved.order
+          setOrders((prev) => upsertOrderInList(prev, placedOrder))
+          const consumedCid = resolvePlacedConfirmationId(placedOrder, resolved.tool_traces)
+          if (consumedCid && placedOrder.id) {
+            setPlacedByConfirmation((prev) =>
+              prev[consumedCid] === placedOrder.id ? prev : { ...prev, [consumedCid]: placedOrder.id },
+            )
+            if (placedOrder.order_number) {
+              setPlacedOrderNumberByConfirmation((prev) =>
+                prev[consumedCid] === placedOrder.order_number
+                  ? prev
+                  : { ...prev, [consumedCid]: placedOrder.order_number },
+              )
+            }
+            setInvalidatedByConfirmation((prev) => {
+              if (!(consumedCid in prev)) return prev
+              const next = { ...prev }
+              delete next[consumedCid]
+              return next
+            })
+          }
+          setActivePreview(null)
+        }
+        if (needsOrdersRefreshFromTraces(resolved.tool_traces)) {
+          void refreshOrders(token)
+        }
+      } else if (convId && !sawStreamError) {
+        // Fallback recovery only if stream ended abnormally without a `done` payload
+        await openConversation(token, convId)
+      }
     } catch (err) {
+      if (!convId) {
+        setMessages((prev) => prev.filter((m) => m.id !== tempUserId))
+      }
       if ((err as Error).name !== 'AbortError') {
         setStreamError(err instanceof Error ? err.message : 'Streaming connection interrupted')
       }

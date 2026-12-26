@@ -61,8 +61,8 @@ export function ChatView({
     null
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length, streamingText, liveTraces.length, livePreview])
+    bottomRef.current?.scrollIntoView({ behavior: isStreaming ? 'auto' : 'smooth' })
+  }, [messages.length, streamingText, liveTraces.length, livePreview, isStreaming])
 
   const submit = async (text: string) => {
     const trimmed = text.trim()

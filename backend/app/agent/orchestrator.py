@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import re
 import time
 import uuid
@@ -16,7 +17,13 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
-from app.agent.llm_provider import LLMProvider, LLMResponse, TokenUsage, get_llm_provider
+from app.agent.llm_provider import (
+    LLMProvider,
+    LLMResponse,
+    LLMStreamEvent,
+    TokenUsage,
+    get_llm_provider,
+)
 from app.agent.prompts import build_system_prompt, frame_untrusted_tool_output
 from app.agent.tool_executor import TOOL_LABELS, TOOL_SCHEMAS, execute_mcp_tool
 from app.core.config import get_settings
@@ -36,6 +43,10 @@ from app.services.lifecycle import status_label
 logger = get_logger("agent.orchestrator")
 
 MAX_AGENT_STEPS = 8
+
+# Tools that perform strictly read-only database lookups and are safe to execute
+# concurrently when the LLM emits multiple independent read-only tool calls in one step.
+READ_ONLY_TOOLS = frozenset({"search_restaurants", "get_menu", "view_cart", "track_order"})
 
 _EXPLICIT_AFFIRM_PATTERNS = (
     re.compile(r"^\s*(yes|yep|yeah|yup|sure|ok|okay|confirm|confirmed|go ahead|place it|place the order|place order|order it|do it|proceed|haan|ha|kar do|order kar do|place kar do)\b", re.I),
@@ -361,6 +372,88 @@ async def _invoke_llm(
     )
 
 
+async def _invoke_llm_stream(
+    llm: LLMProvider,
+    *,
+    system_prompt: str,
+    messages: list[dict[str, Any]],
+    tool_schemas: list[dict[str, Any]],
+    deadline: float | None = None,
+) -> AsyncGenerator[LLMStreamEvent, None]:
+    """Invoke `llm.generate_stream`, passing `deadline` when supported."""
+    params = inspect.signature(llm.generate_stream).parameters
+    if "deadline" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        stream = llm.generate_stream(
+            system_prompt=system_prompt,
+            messages=messages,
+            tool_schemas=tool_schemas,
+            deadline=deadline,
+        )
+    else:
+        stream = llm.generate_stream(
+            system_prompt=system_prompt,
+            messages=messages,
+            tool_schemas=tool_schemas,
+        )
+    async for ev in stream:
+        yield ev
+
+
+def _canonical_tool_args_key(args: dict[str, Any] | None) -> str:
+    """Return a deterministic normalized key for deduplicating repeated zero-result searches."""
+    normalized = {
+        k: (v.strip().lower() if isinstance(v, str) else v)
+        for k, v in (args or {}).items()
+        if v is not None and v != ""
+    }
+    return json.dumps(normalized, sort_keys=True, separators=(",", ":"))
+
+
+def _can_run_parallel_db_reads() -> bool:
+    """Allow concurrent worker-thread DB reads on PostgreSQL and file-backed SQLite,
+    while staying sequential on shared in-memory SQLite (:memory:) connections."""
+    bind = SessionLocal.kw.get("bind")
+    if bind is None:
+        return True
+    url = getattr(bind, "url", None)
+    if url is not None and getattr(url, "drivername", "").startswith("sqlite"):
+        db_name = getattr(url, "database", None)
+        if not db_name or db_name == ":memory:":
+            return False
+    return True
+
+
+def _build_empty_cart_after_order(
+    prev_cart: dict[str, Any] | None,
+    *,
+    preview_cart_version: int | None = None,
+) -> dict[str, Any] | None:
+    """Construct the exact post-place_order empty cart state without an extra view_cart DB round trip.
+
+    `commerce_service.place_order` atomically deletes all `cart_items`, clears `restaurant_id`,
+    and increments `cart.version += 1` inside the same transaction.
+    """
+    if not prev_cart or not prev_cart.get("cart_id"):
+        return None
+    base_version = int(prev_cart.get("version") or 0)
+    if preview_cart_version is not None:
+        base_version = max(base_version, int(preview_cart_version))
+    return {
+        "cart_id": str(prev_cart["cart_id"]),
+        "restaurant_id": None,
+        "restaurant_name": None,
+        "restaurant_is_open": None,
+        "version": base_version + 1,
+        "items": [],
+        "item_count": 0,
+        "subtotal": "0.00",
+        "delivery_fee": "0.00",
+        "total_amount": "0.00",
+        "eta": None,
+        "warnings": [],
+    }
+
+
 @dataclass
 class PreparedAgentTurn:
     """Snapshot produced by a short pre-LLM DB transaction so no DB session or
@@ -547,10 +640,14 @@ async def stream_agent_turn_prepared(
     latest_preview: dict[str, Any] | None = None
     latest_order: dict[str, Any] | None = None
     latest_tool_payloads: dict[str, dict[str, Any]] = {}
+    seen_zero_searches: dict[str, tuple[dict[str, Any], str]] = {}
     total_llm_ms = 0.0
     total_tool_ms = 0.0
     total_usage: TokenUsage | None = None
     final_text = ""
+    turn_ttft_ms: float | None = None
+    final_step_streamed = False
+    needs_stream_separator = False
 
     # Track whether preview_order was freshly generated during THIS turn (cannot auto-place in same turn!)
     preview_generated_this_turn = False
@@ -564,13 +661,56 @@ async def stream_agent_turn_prepared(
                 details={"category": "deadline_exceeded", "provider": used_provider},
             )
         system_prompt = build_system_prompt(user, state, live_cart=live_cart)
-        resp = await _invoke_llm(
+        # Suppress live token forwarding ONLY when P0-2 auto-preview might intercept a no-tool reply.
+        suppress_live_tokens = (
+            checkout_ready_with_cart
+            and not preview_generated_this_turn
+            and not checkout_auto_preview_attempted
+        )
+        step_stream_buf = ""
+        step_stream_unlocked = False
+        step_emitted_text = ""
+        resp: LLMResponse | None = None
+
+        async for stream_ev in _invoke_llm_stream(
             llm,
             system_prompt=system_prompt,
             messages=llm_messages,
             tool_schemas=TOOL_SCHEMAS,
             deadline=turn_deadline,
-        )
+        ):
+            if stream_ev.kind == "token" and stream_ev.delta:
+                if not suppress_live_tokens:
+                    if not step_stream_unlocked:
+                        step_stream_buf += stream_ev.delta
+                        if not is_degenerate_response(step_stream_buf):
+                            to_emit = step_stream_buf.lstrip()
+                            if to_emit:
+                                if needs_stream_separator:
+                                    yield {"event": "token", "data": {"delta": "\n\n"}}
+                                    needs_stream_separator = False
+                                if turn_ttft_ms is None:
+                                    turn_ttft_ms = round((time.perf_counter() - t_total_start) * 1000.0, 2)
+                                yield {"event": "token", "data": {"delta": to_emit}}
+                                step_emitted_text += to_emit
+                            step_stream_buf = ""
+                            step_stream_unlocked = True
+                    else:
+                        if turn_ttft_ms is None:
+                            turn_ttft_ms = round((time.perf_counter() - t_total_start) * 1000.0, 2)
+                        yield {"event": "token", "data": {"delta": stream_ev.delta}}
+                        step_emitted_text += stream_ev.delta
+            elif stream_ev.kind == "final" and stream_ev.response is not None:
+                resp = stream_ev.response
+
+        if resp is None:
+            raise AppError(
+                code="LLM_PROVIDER_ERROR",
+                message="LLM stream terminated without a final response. No order was placed.",
+                status_code=503,
+                details={"category": "empty_stream", "provider": used_provider},
+            )
+
         used_provider = resp.provider or used_provider
         used_model = resp.model or used_model
         total_llm_ms += resp.latency_ms
@@ -646,6 +786,7 @@ async def stream_agent_turn_prepared(
 
             if not is_degenerate_response(resp.text):
                 final_text = resp.text.strip()
+                final_step_streamed = bool(step_emitted_text)
                 break
 
             # P0-3 guardrail: never return whitespace, '_', or trivial punctuation after tool execution.
@@ -659,9 +800,13 @@ async def stream_agent_turn_prepared(
                 raw_len=len(resp.text or ""),
                 tool_count=len(tool_traces),
             )
+            retry_emitted = ""
             try:
                 if (turn_deadline - time.monotonic()) >= 2.0:
-                    retry_resp = await _invoke_llm(
+                    retry_buf = ""
+                    retry_unlocked = False
+                    retry_resp: LLMResponse | None = None
+                    async for r_ev in _invoke_llm_stream(
                         llm,
                         system_prompt=build_system_prompt(user, state, live_cart=live_cart),
                         messages=llm_messages
@@ -677,21 +822,57 @@ async def stream_agent_turn_prepared(
                         ],
                         tool_schemas=[],
                         deadline=turn_deadline,
-                    )
-                    used_provider = retry_resp.provider or used_provider
-                    used_model = retry_resp.model or used_model
-                    total_llm_ms += retry_resp.latency_ms
-                    total_usage = _merge_usage(total_usage, retry_resp.usage)
-                    if not is_degenerate_response(retry_resp.text):
-                        final_text = retry_resp.text.strip()
-                        break
+                    ):
+                        if r_ev.kind == "token" and r_ev.delta:
+                            if not retry_unlocked:
+                                retry_buf += r_ev.delta
+                                if not is_degenerate_response(retry_buf):
+                                    to_emit = retry_buf.lstrip()
+                                    if to_emit:
+                                        if turn_ttft_ms is None:
+                                            turn_ttft_ms = round((time.perf_counter() - t_total_start) * 1000.0, 2)
+                                        yield {"event": "token", "data": {"delta": to_emit}}
+                                        retry_emitted += to_emit
+                                    retry_buf = ""
+                                    retry_unlocked = True
+                            else:
+                                if turn_ttft_ms is None:
+                                    turn_ttft_ms = round((time.perf_counter() - t_total_start) * 1000.0, 2)
+                                yield {"event": "token", "data": {"delta": r_ev.delta}}
+                                retry_emitted += r_ev.delta
+                        elif r_ev.kind == "final" and r_ev.response is not None:
+                            retry_resp = r_ev.response
+
+                    if retry_resp is not None:
+                        used_provider = retry_resp.provider or used_provider
+                        used_model = retry_resp.model or used_model
+                        total_llm_ms += retry_resp.latency_ms
+                        total_usage = _merge_usage(total_usage, retry_resp.usage)
+                        if not is_degenerate_response(retry_resp.text):
+                            final_text = retry_resp.text.strip()
+                            final_step_streamed = bool(retry_emitted)
+                            break
+                    elif retry_emitted:
+                        raise AppError(
+                            code="LLM_PROVIDER_ERROR",
+                            message="LLM retry stream terminated after emitting partial content. No order was placed.",
+                            status_code=503,
+                            details={
+                                "category": "incomplete_stream",
+                                "provider": used_provider,
+                                "emitted_any_token": True,
+                            },
+                        )
             except Exception as retry_exc:
                 log_event(
                     logger,
                     "agent_degenerate_retry_failed",
                     user_id=user.id,
                     error_type=type(retry_exc).__name__,
+                    emitted_chars=len(retry_emitted),
                 )
+                if retry_emitted:
+                    raise
 
             final_text = build_deterministic_tool_fallback(
                 tool_traces=tool_traces,
@@ -700,7 +881,11 @@ async def stream_agent_turn_prepared(
                 latest_order=latest_order,
                 latest_tool_payloads=latest_tool_payloads,
             )
+            final_step_streamed = False
             break
+
+        if step_emitted_text:
+            needs_stream_separator = True
 
         # Record assistant tool-call turn in scratch history
         llm_messages.append(
@@ -714,6 +899,132 @@ async def stream_agent_turn_prepared(
                 ],
             }
         )
+
+        # Safe parallel execution when the LLM emits multiple independent READ-ONLY tools in one step.
+        # Mutating tools (add_to_cart, preview_order, place_order, cancel_order) ALWAYS run sequentially.
+        if (
+            len(resp.tool_calls) > 1
+            and all(tc.name in READ_ONLY_TOOLS for tc in resp.tool_calls)
+            and _can_run_parallel_db_reads()
+        ):
+            batch_meta: list[tuple[Any, str, str, str | None, str]] = []
+            for tc in resp.tool_calls:
+                step_id = f"step_{uuid.uuid4().hex[:8]}"
+                label = TOOL_LABELS.get(tc.name, tc.name)
+                args_key = _canonical_tool_args_key(tc.arguments)
+                search_dedup_key = args_key if tc.name == "search_restaurants" else None
+                batch_call_key = f"{tc.name}:{args_key}"
+                batch_meta.append((tc, step_id, label, search_dedup_key, batch_call_key))
+                yield {
+                    "event": "tool_start",
+                    "data": {
+                        "step_id": step_id,
+                        "tool_name": tc.name,
+                        "label": label,
+                        "arguments": tc.arguments,
+                    },
+                }
+
+            batch_t0 = time.perf_counter()
+            unique_coros: list[Any] = []
+            unique_keys_order: list[str] = []
+            unique_key_to_indices: dict[str, list[int]] = {}
+            batch_results: list[tuple[bool, dict[str, Any], float, str, str | None] | None] = [None] * len(batch_meta)
+
+            for idx, (tc, _step_id, _label, search_dedup_key, batch_call_key) in enumerate(batch_meta):
+                if search_dedup_key is not None and search_dedup_key in seen_zero_searches:
+                    cached_payload, cached_summary = seen_zero_searches[search_dedup_key]
+                    batch_results[idx] = (True, cached_payload, 0.0, cached_summary, None)
+                elif batch_call_key in unique_key_to_indices:
+                    # Same-batch duplicate read-only call: share the single worker's result
+                    unique_key_to_indices[batch_call_key].append(idx)
+                else:
+                    unique_key_to_indices[batch_call_key] = [idx]
+                    unique_keys_order.append(batch_call_key)
+                    unique_coros.append(
+                        asyncio.to_thread(
+                            execute_mcp_tool,
+                            user.id,
+                            tc.name,
+                            tc.arguments,
+                        )
+                    )
+
+            if unique_coros:
+                gathered = await asyncio.gather(*unique_coros, return_exceptions=True)
+                # Propagate BaseException (including asyncio.CancelledError); never mask cancellation as a tool error
+                for item in gathered:
+                    if isinstance(item, BaseException) and not isinstance(item, Exception):
+                        raise item
+                total_tool_ms += round((time.perf_counter() - batch_t0) * 1000.0, 2)
+
+                for key, item in zip(unique_keys_order, gathered, strict=True):
+                    if isinstance(item, Exception):
+                        err_type = type(item).__name__
+                        err_msg = f"Tool execution failed unexpectedly ({err_type})."
+                        log_event(
+                            logger,
+                            "agent_parallel_tool_exception",
+                            user_id=user.id,
+                            conversation_id=conversation_id,
+                            call_key=key,
+                            error_type=err_type,
+                        )
+                        resolved_res: tuple[bool, dict[str, Any], float, str, str | None] = (
+                            False,
+                            {"error": {"code": "TOOL_EXECUTION_ERROR", "message": err_msg}},
+                            0.0,
+                            err_msg,
+                            "TOOL_EXECUTION_ERROR",
+                        )
+                    else:
+                        resolved_res = item
+
+                    for pos, idx in enumerate(unique_key_to_indices[key]):
+                        if pos == 0:
+                            batch_results[idx] = resolved_res
+                        else:
+                            ok_r, payload_r, _dur_r, summary_r, err_code_r = resolved_res
+                            batch_results[idx] = (ok_r, payload_r, 0.0, summary_r, err_code_r)
+
+            emitted_cart_update_in_batch = False
+            for idx, (tc, step_id, label, search_dedup_key, _batch_call_key) in enumerate(batch_meta):
+                res = batch_results[idx]
+                assert res is not None
+                ok, payload, duration_ms, summary, error_code = res
+                trace = ToolTraceEvent(
+                    step_id=step_id,
+                    tool_name=tc.name,
+                    label=label,
+                    arguments=tc.arguments,
+                    status="success" if ok else "error",
+                    duration_ms=duration_ms,
+                    summary=summary,
+                    error_code=error_code,
+                )
+                tool_traces.append(trace)
+                yield {"event": "tool_end", "data": trace.model_dump(mode="json")}
+
+                if ok:
+                    latest_tool_payloads[tc.name] = payload
+                    if tc.name == "search_restaurants" and search_dedup_key is not None and not payload.get("restaurants"):
+                        seen_zero_searches[search_dedup_key] = (payload, summary)
+                    elif tc.name == "view_cart":
+                        latest_cart = payload
+                        live_cart = payload
+                        if not emitted_cart_update_in_batch:
+                            emitted_cart_update_in_batch = True
+                            yield {"event": "cart_update", "data": payload}
+
+                llm_messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "name": tc.name,
+                        "content": frame_untrusted_tool_output(tc.name, payload),
+                    }
+                )
+            continue
 
         for tc in resp.tool_calls:
             step_id = f"step_{uuid.uuid4().hex[:8]}"
@@ -797,14 +1108,20 @@ async def stream_agent_turn_prepared(
                 )
                 continue
 
-            # Execute actual MCP tool via shared commerce service
-            ok, payload, duration_ms, summary, error_code = await asyncio.to_thread(
-                execute_mcp_tool,
-                user.id,
-                tc.name,
-                tc.arguments,
-            )
-            total_tool_ms += duration_ms
+            # Deduplicate identical zero-result search_restaurants calls within the same turn
+            dedup_key = _canonical_tool_args_key(tc.arguments) if tc.name == "search_restaurants" else None
+            if dedup_key is not None and dedup_key in seen_zero_searches:
+                cached_payload, cached_summary = seen_zero_searches[dedup_key]
+                ok, payload, duration_ms, summary, error_code = True, cached_payload, 0.0, cached_summary, None
+            else:
+                # Execute actual MCP tool via shared commerce service
+                ok, payload, duration_ms, summary, error_code = await asyncio.to_thread(
+                    execute_mcp_tool,
+                    user.id,
+                    tc.name,
+                    tc.arguments,
+                )
+                total_tool_ms += duration_ms
 
             trace = ToolTraceEvent(
                 step_id=step_id,
@@ -821,7 +1138,9 @@ async def stream_agent_turn_prepared(
 
             if ok:
                 latest_tool_payloads[tc.name] = payload
-                if tc.name in ("add_to_cart", "view_cart"):
+                if tc.name == "search_restaurants" and dedup_key is not None and not payload.get("restaurants"):
+                    seen_zero_searches[dedup_key] = (payload, summary)
+                elif tc.name in ("add_to_cart", "view_cart"):
                     latest_cart = payload
                     live_cart = payload
                     if tc.name == "add_to_cart":
@@ -845,14 +1164,23 @@ async def stream_agent_turn_prepared(
                     state["high_value_ack_asked"] = False
                     state["last_order_id"] = payload.get("id")
                     yield {"event": "order_placed", "data": payload}
-                    # Also refresh cleared cart for frontend panel
-                    cart_ok, cart_payload, _, _, _ = await asyncio.to_thread(
-                        execute_mcp_tool, user.id, "view_cart", {}
+                    # Deterministic empty cart projection (place_order clears cart atomically in DB)
+                    empty_cart = _build_empty_cart_after_order(
+                        live_cart,
+                        preview_cart_version=(latest_preview or {}).get("cart_version"),
                     )
-                    if cart_ok:
-                        latest_cart = cart_payload
-                        live_cart = cart_payload
-                        yield {"event": "cart_update", "data": cart_payload}
+                    if empty_cart is not None:
+                        latest_cart = empty_cart
+                        live_cart = empty_cart
+                        yield {"event": "cart_update", "data": empty_cart}
+                    else:
+                        cart_ok, cart_payload, _, _, _ = await asyncio.to_thread(
+                            execute_mcp_tool, user.id, "view_cart", {}
+                        )
+                        if cart_ok:
+                            latest_cart = cart_payload
+                            live_cart = cart_payload
+                            yield {"event": "cart_update", "data": cart_payload}
 
             llm_messages.append(
                 {
@@ -865,9 +1193,13 @@ async def stream_agent_turn_prepared(
     else:
         if is_degenerate_response(final_text):
             # One final tool-free synthesis turn so the user always gets a clear explanation
+            synth_emitted = ""
             try:
                 if (turn_deadline - time.monotonic()) >= 2.0:
-                    summary_resp = await _invoke_llm(
+                    synth_buf = ""
+                    synth_unlocked = False
+                    summary_resp: LLMResponse | None = None
+                    async for s_ev in _invoke_llm_stream(
                         llm,
                         system_prompt=build_system_prompt(user, state, live_cart=live_cart),
                         messages=llm_messages
@@ -879,15 +1211,56 @@ async def stream_agent_turn_prepared(
                         ],
                         tool_schemas=[],
                         deadline=turn_deadline,
-                    )
-                    used_provider = summary_resp.provider or used_provider
-                    used_model = summary_resp.model or used_model
-                    total_llm_ms += summary_resp.latency_ms
-                    total_usage = _merge_usage(total_usage, summary_resp.usage)
-                    if not is_degenerate_response(summary_resp.text):
-                        final_text = summary_resp.text.strip()
-            except Exception:
-                pass
+                    ):
+                        if s_ev.kind == "token" and s_ev.delta:
+                            if not synth_unlocked:
+                                synth_buf += s_ev.delta
+                                if not is_degenerate_response(synth_buf):
+                                    to_emit = synth_buf.lstrip()
+                                    if to_emit:
+                                        if turn_ttft_ms is None:
+                                            turn_ttft_ms = round((time.perf_counter() - t_total_start) * 1000.0, 2)
+                                        yield {"event": "token", "data": {"delta": to_emit}}
+                                        synth_emitted += to_emit
+                                    synth_buf = ""
+                                    synth_unlocked = True
+                            else:
+                                if turn_ttft_ms is None:
+                                    turn_ttft_ms = round((time.perf_counter() - t_total_start) * 1000.0, 2)
+                                yield {"event": "token", "data": {"delta": s_ev.delta}}
+                                synth_emitted += s_ev.delta
+                        elif s_ev.kind == "final" and s_ev.response is not None:
+                            summary_resp = s_ev.response
+
+                    if summary_resp is not None:
+                        used_provider = summary_resp.provider or used_provider
+                        used_model = summary_resp.model or used_model
+                        total_llm_ms += summary_resp.latency_ms
+                        total_usage = _merge_usage(total_usage, summary_resp.usage)
+                        if not is_degenerate_response(summary_resp.text):
+                            final_text = summary_resp.text.strip()
+                            final_step_streamed = bool(synth_emitted)
+                    elif synth_emitted:
+                        raise AppError(
+                            code="LLM_PROVIDER_ERROR",
+                            message="LLM synthesis stream terminated after emitting partial content. No order was placed.",
+                            status_code=503,
+                            details={
+                                "category": "incomplete_stream",
+                                "provider": used_provider,
+                                "emitted_any_token": True,
+                            },
+                        )
+            except Exception as synth_exc:
+                log_event(
+                    logger,
+                    "agent_max_steps_synthesis_failed",
+                    user_id=user.id,
+                    error_type=type(synth_exc).__name__,
+                    emitted_chars=len(synth_emitted),
+                )
+                if synth_emitted:
+                    raise
             if is_degenerate_response(final_text):
                 final_text = build_deterministic_tool_fallback(
                     tool_traces=tool_traces,
@@ -896,12 +1269,14 @@ async def stream_agent_turn_prepared(
                     latest_order=latest_order,
                     latest_tool_payloads=latest_tool_payloads,
                 )
+                final_step_streamed = False
 
-    # Stream final text progressively in readable chunks
-    chunk_size = 48
-    for i in range(0, len(final_text), chunk_size):
-        yield {"event": "token", "data": {"delta": final_text[i : i + chunk_size]}}
-        await asyncio.sleep(0)
+    # Emit final_text once ONLY when it was not already streamed live (e.g., deterministic
+    # fallback or non-streaming test provider). No artificial 48-character chunking loop.
+    if not final_step_streamed and final_text:
+        if turn_ttft_ms is None:
+            turn_ttft_ms = round((time.perf_counter() - t_total_start) * 1000.0, 2)
+        yield {"event": "token", "data": {"delta": final_text}}
 
     # Persist assistant message and updated conversation state in a short transaction
     if db is not None:
@@ -934,6 +1309,8 @@ async def stream_agent_turn_prepared(
         llm_ms=round(total_llm_ms, 2),
         tool_ms=round(total_tool_ms, 2),
         total_ms=total_ms,
+        ttft_ms=turn_ttft_ms,
+        streamed_live=final_step_streamed,
         provider=used_provider,
         model=used_model,
     )

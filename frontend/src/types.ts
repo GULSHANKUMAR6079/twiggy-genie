@@ -247,3 +247,24 @@ export interface ConversationDetail {
   updated_at: string
   messages: ChatMessage[]
 }
+
+export interface TokenUsage {
+  input_tokens: number | null
+  output_tokens: number | null
+  total_tokens: number | null
+}
+
+export interface AgentTurnResult {
+  conversation_id: string
+  assistant_message: ChatMessage
+  tool_traces: ToolTrace[]
+  cart: Cart | null
+  preview: OrderPreview | null
+  order: Order | null
+  provider: string
+  model: string
+  llm_latency_ms: number
+  tool_latency_ms: number
+  total_latency_ms: number
+  usage: TokenUsage | null
+}

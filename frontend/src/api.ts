@@ -1,5 +1,6 @@
 import type {
   Address,
+  AgentTurnResult,
   AuthResponse,
   Cart,
   ConversationDetail,
@@ -197,7 +198,7 @@ export interface StreamHandlers {
   onPreview?: (preview: OrderPreview) => void
   onOrderPlaced?: (order: Order) => void
   onToken?: (delta: string) => void
-  onDone?: (payload: unknown) => void
+  onDone?: (payload: AgentTurnResult) => void
   onError?: (err: { code: string; message: string }) => void
 }
 
@@ -282,7 +283,7 @@ export async function streamChatMessage(
         handlers.onToken?.((parsed as { delta?: string }).delta || '')
         break
       case 'done':
-        handlers.onDone?.(parsed)
+        handlers.onDone?.(parsed as AgentTurnResult)
         break
       case 'error': {
         const err = (parsed as { error?: { code?: string; message?: string } }).error
