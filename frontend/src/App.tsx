@@ -531,11 +531,14 @@ export function App() {
             <DiscoverView
               token={token}
               user={user}
+              cart={cart}
               onAddDish={async (dishId) => {
                 const updated = await api.addCartItem(token, dishId, 1)
                 setCart(updated)
                 setActivePreview(null)
               }}
+              onUpdateCartQty={handleUpdateCartQty}
+              onOpenCart={() => setIsCartOpen(true)}
             />
           )}
           {tab === 'orders' && (
