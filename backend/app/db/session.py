@@ -31,6 +31,9 @@ def build_engine(database_url: str | None = None) -> Engine:
     kwargs: dict = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
+    else:
+        # Recycle pooled PostgreSQL connections before Neon's 5-minute scale-to-zero idle close
+        kwargs["pool_recycle"] = 240
     engine = create_engine(url, **kwargs)
 
     if url.startswith("sqlite"):

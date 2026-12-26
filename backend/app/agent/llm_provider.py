@@ -9,7 +9,9 @@ timeouts, or transient 5xx errors — without duplicating tool execution or cart
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import threading
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -47,6 +49,10 @@ class LLMResponse:
     model: str = ""
     latency_ms: float = 0.0
     raw_assistant_parts: Any = None
+    client_init_ms: float = 0.0
+    inference_ms: float = 0.0
+    retry_wait_ms: float = 0.0
+    attempts: int = 1
 
 
 class LLMProvider(ABC):
@@ -63,6 +69,18 @@ class LLMProvider(ABC):
         deadline: float | None = None,
     ) -> LLMResponse:
         raise NotImplementedError
+
+    async def warmup(self) -> None:
+        """Optional lifecycle hook to pre-initialize reusable SDK/HTTP clients."""
+        return None
+
+    async def aclose(self) -> None:
+        """Optional lifecycle hook to close reusable SDK/HTTP clients cleanly."""
+        return None
+
+    def lifecycle_stats(self) -> dict[str, Any]:
+        """Return non-sensitive client init/reuse telemetry for observability and tests."""
+        return {}
 
 
 def _remaining_timeout(deadline: float | None, default_timeout: float, provider_name: str) -> float:
@@ -167,7 +185,7 @@ def _clean_json_schema_for_gemini(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 class GeminiProvider(LLMProvider):
-    """Google Gemini API provider using the official `google-genai` SDK."""
+    """Google Gemini API provider using a reusable pooled `google-genai` SDK client."""
 
     def __init__(
         self,
@@ -187,6 +205,94 @@ class GeminiProvider(LLMProvider):
         self.base_retry_delay_s = max(0.0, float(base_retry_delay_s))
         self.max_retry_delay_s = max(0.0, float(max_retry_delay_s))
 
+        self._client: Any = None
+        self._client_lock = threading.Lock()
+        self.client_init_count: int = 0
+        self.client_reuse_count: int = 0
+        self.last_client_init_ms: float = 0.0
+        self.total_client_init_ms: float = 0.0
+
+    def _get_or_create_client(self) -> tuple[Any, float]:
+        """Return the shared thread-safe `genai.Client`, initializing it lazily once."""
+        client = self._client
+        if client is not None:
+            with self._client_lock:
+                if self._client is not None:
+                    self.client_reuse_count += 1
+                    return self._client, 0.0
+
+        with self._client_lock:
+            if self._client is not None:
+                self.client_reuse_count += 1
+                return self._client, 0.0
+
+            from google import genai
+            from google.genai import types
+
+            t0 = time.perf_counter()
+            http_opts = types.HttpOptions(timeout=max(1000, int(self.request_timeout_s * 1000)))
+            client = genai.Client(api_key=self.api_key, http_options=http_opts)
+            init_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+            self._client = client
+            self.client_init_count += 1
+            self.last_client_init_ms = init_ms
+            self.total_client_init_ms = round(self.total_client_init_ms + init_ms, 2)
+            log_event(
+                logger,
+                "gemini_client_initialized",
+                model=self.model_name,
+                init_ms=init_ms,
+                init_count=self.client_init_count,
+            )
+            return client, init_ms
+
+    def close(self) -> None:
+        """Close the synchronous Gemini SDK HTTP client cleanly."""
+        with self._client_lock:
+            client = self._client
+            self._client = None
+        if client is not None:
+            try:
+                client.close()
+            except Exception as exc:
+                log_event(logger, "gemini_client_close_error", err=type(exc).__name__)
+
+    async def warmup(self) -> None:
+        if not self.api_key:
+            return
+        await asyncio.to_thread(self._get_or_create_client)
+
+    async def aclose(self) -> None:
+        with self._client_lock:
+            client = self._client
+            self._client = None
+        if client is None:
+            return
+        try:
+            client.close()
+        except Exception as exc:
+            log_event(logger, "gemini_client_close_error", err=type(exc).__name__)
+        aio_client = getattr(client, "aio", None)
+        aclose_fn = getattr(aio_client, "aclose", None)
+        if callable(aclose_fn):
+            try:
+                await aclose_fn()
+            except Exception as exc:
+                log_event(logger, "gemini_async_client_close_error", err=type(exc).__name__)
+
+    def lifecycle_stats(self) -> dict[str, Any]:
+        with self._client_lock:
+            return {
+                "provider": self.provider_name,
+                "model": self.model_name,
+                "client_active": self._client is not None,
+                "client_init_count": self.client_init_count,
+                "client_reuse_count": self.client_reuse_count,
+                "last_client_init_ms": self.last_client_init_ms,
+                "total_client_init_ms": self.total_client_init_ms,
+            }
+
     def _call_sdk(
         self,
         *,
@@ -194,15 +300,18 @@ class GeminiProvider(LLMProvider):
         config: Any,
         timeout_s: float,
     ) -> Any:
-        from google import genai
         from google.genai import types
 
-        http_opts = types.HttpOptions(timeout=max(1000, int(timeout_s * 1000)))
-        client = genai.Client(api_key=self.api_key, http_options=http_opts)
+        client, _ = self._get_or_create_client()
+        per_call_opts = types.HttpOptions(timeout=max(1000, int(timeout_s * 1000)))
+        if hasattr(config, "model_copy"):
+            call_config = config.model_copy(update={"http_options": per_call_opts})
+        else:
+            call_config = config
         return client.models.generate_content(
             model=self.model_name,
             contents=contents,
-            config=config,
+            config=call_config,
         )
 
     async def generate(
@@ -279,10 +388,15 @@ class GeminiProvider(LLMProvider):
         last_category = "provider_error"
         last_status = 503
         attempts_made = 0
+        t_gen_start = time.perf_counter()
+        call_client_init_ms = 0.0
+        call_inference_ms = 0.0
+        call_retry_wait_ms = 0.0
 
         for attempt in range(self.max_retries + 1):
             call_timeout = _remaining_timeout(deadline, self.request_timeout_s, self.provider_name)
             attempts_made += 1
+            init_ms_before = self.total_client_init_ms
             t0 = time.perf_counter()
             try:
                 resp = await asyncio.wait_for(
@@ -294,7 +408,12 @@ class GeminiProvider(LLMProvider):
                     ),
                     timeout=call_timeout,
                 )
-                latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+                attempt_wall_ms = (time.perf_counter() - t0) * 1000.0
+                init_delta_ms = max(0.0, self.total_client_init_ms - init_ms_before)
+                call_client_init_ms += init_delta_ms
+                call_inference_ms += max(0.0, attempt_wall_ms - init_delta_ms)
+                total_latency_ms = round((time.perf_counter() - t_gen_start) * 1000.0, 2)
+
                 text_chunks: list[str] = []
                 tool_calls: list[ToolCallSpec] = []
                 raw_parts: list[Any] = []
@@ -333,12 +452,20 @@ class GeminiProvider(LLMProvider):
                     usage=usage,
                     provider=self.provider_name,
                     model=self.model_name,
-                    latency_ms=latency_ms,
+                    latency_ms=total_latency_ms,
                     raw_assistant_parts=raw_parts,
+                    client_init_ms=round(call_client_init_ms, 2),
+                    inference_ms=round(call_inference_ms, 2),
+                    retry_wait_ms=round(call_retry_wait_ms, 2),
+                    attempts=attempts_made,
                 )
             except AppError:
                 raise
             except Exception as exc:
+                attempt_wall_ms = (time.perf_counter() - t0) * 1000.0
+                init_delta_ms = max(0.0, self.total_client_init_ms - init_ms_before)
+                call_client_init_ms += init_delta_ms
+                call_inference_ms += max(0.0, attempt_wall_ms - init_delta_ms)
                 last_err = exc
                 last_category, last_status, retryable = _classify_gemini_exception(exc)
                 if retryable and attempt < self.max_retries:
@@ -357,7 +484,9 @@ class GeminiProvider(LLMProvider):
                             category=last_category,
                             err=type(exc).__name__,
                         )
+                        t_sleep = time.perf_counter()
                         await asyncio.sleep(delay)
+                        call_retry_wait_ms += (time.perf_counter() - t_sleep) * 1000.0
                         continue
                 break
 
@@ -370,13 +499,16 @@ class GeminiProvider(LLMProvider):
                 "model": self.model_name,
                 "category": last_category,
                 "attempts": attempts_made,
+                "client_init_ms": round(call_client_init_ms, 2),
+                "inference_ms": round(call_inference_ms, 2),
+                "retry_wait_ms": round(call_retry_wait_ms, 2),
                 "retryable": last_category in ("rate_limit", "timeout", "upstream_5xx"),
             },
         )
 
 
 class GroqProvider(LLMProvider):
-    """Groq OpenAI-compatible chat completions provider with native tool calling."""
+    """Groq OpenAI-compatible chat completions provider using a reusable pooled `httpx.AsyncClient`."""
 
     BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -397,6 +529,77 @@ class GroqProvider(LLMProvider):
         self.max_retries = max(0, int(max_retries))
         self.base_retry_delay_s = max(0.0, float(base_retry_delay_s))
         self.max_retry_delay_s = max(0.0, float(max_retry_delay_s))
+
+        self._client: httpx.AsyncClient | None = None
+        self._client_loop: asyncio.AbstractEventLoop | None = None
+        self.client_init_count: int = 0
+        self.client_reuse_count: int = 0
+        self.last_client_init_ms: float = 0.0
+        self.total_client_init_ms: float = 0.0
+
+    def _get_or_create_client(self) -> tuple[httpx.AsyncClient, float]:
+        """Return the pooled `httpx.AsyncClient` bound to the active running event loop."""
+        loop = asyncio.get_running_loop()
+        if self._client is not None and not self._client.is_closed and self._client_loop is loop:
+            self.client_reuse_count += 1
+            return self._client, 0.0
+
+        t0 = time.perf_counter()
+        limits = httpx.Limits(
+            max_connections=20,
+            max_keepalive_connections=10,
+            keepalive_expiry=60.0,
+        )
+        timeout = httpx.Timeout(
+            self.request_timeout_s,
+            connect=min(10.0, self.request_timeout_s),
+        )
+        client = httpx.AsyncClient(limits=limits, timeout=timeout)
+        init_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+        self._client = client
+        self._client_loop = loop
+        self.client_init_count += 1
+        self.last_client_init_ms = init_ms
+        self.total_client_init_ms = round(self.total_client_init_ms + init_ms, 2)
+        log_event(
+            logger,
+            "groq_client_initialized",
+            model=self.model_name,
+            init_ms=init_ms,
+            init_count=self.client_init_count,
+        )
+        return client, init_ms
+
+    async def warmup(self) -> None:
+        if not self.api_key or not self.model_name:
+            return
+        self._get_or_create_client()
+
+    async def aclose(self) -> None:
+        client = self._client
+        client_loop = self._client_loop
+        self._client = None
+        self._client_loop = None
+        if client is None or client.is_closed:
+            return
+        try:
+            current_loop = asyncio.get_running_loop()
+            if client_loop is None or (client_loop is current_loop and not client_loop.is_closed()):
+                await client.aclose()
+        except Exception as exc:
+            log_event(logger, "groq_client_close_error", err=type(exc).__name__)
+
+    def lifecycle_stats(self) -> dict[str, Any]:
+        return {
+            "provider": self.provider_name,
+            "model": self.model_name,
+            "client_active": self._client is not None and not self._client.is_closed,
+            "client_init_count": self.client_init_count,
+            "client_reuse_count": self.client_reuse_count,
+            "last_client_init_ms": self.last_client_init_ms,
+            "total_client_init_ms": self.total_client_init_ms,
+        }
 
     async def generate(
         self,
@@ -484,18 +687,21 @@ class GroqProvider(LLMProvider):
         last_status = 503
         last_detail = "Unknown error"
         attempts_made = 0
+        t_gen_start = time.perf_counter()
+        client, call_client_init_ms = self._get_or_create_client()
+        call_inference_ms = 0.0
+        call_retry_wait_ms = 0.0
 
         for attempt in range(self.max_retries + 1):
             call_timeout = _remaining_timeout(deadline, self.request_timeout_s, self.provider_name)
             attempts_made += 1
             t0 = time.perf_counter()
             try:
-                async with httpx.AsyncClient(timeout=call_timeout) as client:
-                    resp = await asyncio.wait_for(
-                        client.post(self.BASE_URL, headers=headers, json=payload),
-                        timeout=call_timeout,
-                    )
-                latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+                resp = await asyncio.wait_for(
+                    client.post(self.BASE_URL, headers=headers, json=payload, timeout=call_timeout),
+                    timeout=call_timeout,
+                )
+                call_inference_ms += (time.perf_counter() - t0) * 1000.0
 
                 if resp.status_code == 429 or resp.status_code in (500, 502, 503, 504):
                     last_category = "rate_limit" if resp.status_code == 429 else "upstream_5xx"
@@ -519,7 +725,9 @@ class GroqProvider(LLMProvider):
                                 delay_s=round(delay, 2),
                                 category=last_category,
                             )
+                            t_sleep = time.perf_counter()
                             await asyncio.sleep(delay)
+                            call_retry_wait_ms += (time.perf_counter() - t_sleep) * 1000.0
                             continue
                     break
 
@@ -544,6 +752,9 @@ class GroqProvider(LLMProvider):
                             "upstream_status": resp.status_code,
                             "upstream_error_code": upstream_code or None,
                             "attempts": attempts_made,
+                            "client_init_ms": round(call_client_init_ms, 2),
+                            "inference_ms": round(call_inference_ms, 2),
+                            "retry_wait_ms": round(call_retry_wait_ms, 2),
                             "retryable": False,
                         },
                     )
@@ -580,17 +791,23 @@ class GroqProvider(LLMProvider):
                     output_tokens=u.get("completion_tokens"),
                     total_tokens=u.get("total_tokens"),
                 )
+                total_latency_ms = round((time.perf_counter() - t_gen_start) * 1000.0, 2)
                 return LLMResponse(
                     text=text,
                     tool_calls=tool_calls,
                     usage=usage,
                     provider=self.provider_name,
                     model=self.model_name,
-                    latency_ms=latency_ms,
+                    latency_ms=total_latency_ms,
+                    client_init_ms=round(call_client_init_ms, 2),
+                    inference_ms=round(call_inference_ms, 2),
+                    retry_wait_ms=round(call_retry_wait_ms, 2),
+                    attempts=attempts_made,
                 )
             except AppError:
                 raise
             except (TimeoutError, httpx.TimeoutException) as exc:
+                call_inference_ms += (time.perf_counter() - t0) * 1000.0
                 last_category = "timeout"
                 last_status = 504
                 last_detail = type(exc).__name__
@@ -609,10 +826,13 @@ class GroqProvider(LLMProvider):
                             delay_s=round(delay, 2),
                             category="timeout",
                         )
+                        t_sleep = time.perf_counter()
                         await asyncio.sleep(delay)
+                        call_retry_wait_ms += (time.perf_counter() - t_sleep) * 1000.0
                         continue
                 break
             except Exception as exc:
+                call_inference_ms += (time.perf_counter() - t0) * 1000.0
                 last_category = "network_error"
                 last_status = 503
                 last_detail = type(exc).__name__
@@ -624,7 +844,9 @@ class GroqProvider(LLMProvider):
                         deadline=deadline,
                     )
                     if delay is not None:
+                        t_sleep = time.perf_counter()
                         await asyncio.sleep(delay)
+                        call_retry_wait_ms += (time.perf_counter() - t_sleep) * 1000.0
                         continue
                 break
 
@@ -637,6 +859,9 @@ class GroqProvider(LLMProvider):
                 "model": self.model_name,
                 "category": last_category,
                 "attempts": attempts_made,
+                "client_init_ms": round(call_client_init_ms, 2),
+                "inference_ms": round(call_inference_ms, 2),
+                "retry_wait_ms": round(call_retry_wait_ms, 2),
                 "retryable": last_category in ("rate_limit", "timeout", "upstream_5xx", "network_error"),
             },
         )
@@ -660,6 +885,28 @@ class FallbackLLMProvider(LLMProvider):
         self.model_name = providers[0].model_name
         self.turn_deadline_seconds = max(1.0, float(turn_deadline_seconds))
 
+    async def warmup(self) -> None:
+        for prov in self.providers:
+            await prov.warmup()
+
+    async def aclose(self) -> None:
+        for prov in self.providers:
+            try:
+                await prov.aclose()
+            except Exception as exc:
+                log_event(
+                    logger,
+                    "llm_provider_close_error",
+                    provider=prov.provider_name,
+                    err=type(exc).__name__,
+                )
+
+    def lifecycle_stats(self) -> dict[str, Any]:
+        return {
+            "provider": "fallback",
+            "providers": [p.lifecycle_stats() for p in self.providers],
+        }
+
     async def generate(
         self,
         *,
@@ -669,7 +916,12 @@ class FallbackLLMProvider(LLMProvider):
         deadline: float | None = None,
     ) -> LLMResponse:
         effective_deadline = deadline if deadline is not None else (time.monotonic() + self.turn_deadline_seconds)
+        t_fb_start = time.perf_counter()
         failures: list[dict[str, Any]] = []
+        prior_client_init_ms = 0.0
+        prior_inference_ms = 0.0
+        prior_retry_wait_ms = 0.0
+        prior_attempts = 0
 
         for idx, prov in enumerate(self.providers):
             remaining = effective_deadline - time.monotonic()
@@ -684,14 +936,26 @@ class FallbackLLMProvider(LLMProvider):
                 )
                 break
             try:
-                return await prov.generate(
+                resp = await prov.generate(
                     system_prompt=system_prompt,
                     messages=messages,
                     tool_schemas=tool_schemas,
                     deadline=effective_deadline,
                 )
+                if failures:
+                    total_fb_ms = round((time.perf_counter() - t_fb_start) * 1000.0, 2)
+                    resp.latency_ms = total_fb_ms
+                    resp.client_init_ms = round(prior_client_init_ms + resp.client_init_ms, 2)
+                    resp.inference_ms = round(prior_inference_ms + resp.inference_ms, 2)
+                    resp.retry_wait_ms = round(prior_retry_wait_ms + resp.retry_wait_ms, 2)
+                    resp.attempts = prior_attempts + resp.attempts
+                return resp
             except AppError as exc:
                 category = exc.details.get("category", "provider_error")
+                prior_client_init_ms += float(exc.details.get("client_init_ms") or 0.0)
+                prior_inference_ms += float(exc.details.get("inference_ms") or 0.0)
+                prior_retry_wait_ms += float(exc.details.get("retry_wait_ms") or 0.0)
+                prior_attempts += int(exc.details.get("attempts") or 1)
                 failures.append(
                     {
                         "provider": prov.provider_name,
@@ -723,6 +987,10 @@ class FallbackLLMProvider(LLMProvider):
             details={
                 "category": "timeout" if all_timeouts else failures[-1]["category"] if failures else "provider_error",
                 "provider_failures": failures,
+                "attempts": prior_attempts,
+                "client_init_ms": round(prior_client_init_ms, 2),
+                "inference_ms": round(prior_inference_ms, 2),
+                "retry_wait_ms": round(prior_retry_wait_ms, 2),
             },
         )
 
@@ -751,8 +1019,37 @@ def validate_runtime_llm_config(settings: Any | None = None) -> None:
         )
 
 
-def get_llm_provider() -> LLMProvider:
-    settings = get_settings()
+_PROVIDER_LOCK = threading.Lock()
+_CACHED_PROVIDER: LLMProvider | None = None
+_CACHED_PROVIDER_KEY: tuple[Any, ...] | None = None
+_RETIRED_PROVIDERS: list[LLMProvider] = []
+_PROVIDER_INIT_COUNT: int = 0
+_PROVIDER_REUSE_COUNT: int = 0
+
+
+def _provider_config_key(settings: Any) -> tuple[Any, ...]:
+    """Compute a non-secret config fingerprint so cached providers invalidate automatically
+    whenever environment/settings change (e.g., in tests) without storing raw API keys."""
+    gem_raw = (settings.gemini_api_key or "").strip()
+    groq_raw = (settings.groq_api_key or "").strip()
+    gem_hash = hashlib.sha256(gem_raw.encode("utf-8")).hexdigest() if gem_raw else ""
+    groq_hash = hashlib.sha256(groq_raw.encode("utf-8")).hexdigest() if groq_raw else ""
+    return (
+        (settings.llm_provider or "gemini").strip().lower(),
+        gem_hash,
+        (settings.gemini_model or "gemini-2.5-flash").strip(),
+        groq_hash,
+        (settings.groq_model or "").strip(),
+        bool(settings.llm_fallback_enabled),
+        float(settings.llm_request_timeout_seconds),
+        float(settings.llm_turn_deadline_seconds),
+        int(settings.llm_max_retries),
+        float(settings.llm_retry_base_delay_seconds),
+        float(settings.llm_retry_max_delay_seconds),
+    )
+
+
+def _build_llm_provider(settings: Any) -> LLMProvider:
     choice = (settings.llm_provider or "gemini").strip().lower()
 
     common_kwargs = {
@@ -811,3 +1108,72 @@ def get_llm_provider() -> LLMProvider:
     if choice == "groq":
         return GroqProvider(api_key="", model=settings.groq_model.strip(), **common_kwargs)
     return GeminiProvider(api_key="", model=settings.gemini_model or "gemini-2.5-flash", **common_kwargs)
+
+
+def get_llm_provider() -> LLMProvider:
+    """Return the application-scoped reusable LLM provider for the active settings."""
+    global _CACHED_PROVIDER, _CACHED_PROVIDER_KEY, _PROVIDER_INIT_COUNT, _PROVIDER_REUSE_COUNT
+    settings = get_settings()
+    key = _provider_config_key(settings)
+    with _PROVIDER_LOCK:
+        if _CACHED_PROVIDER is not None and _CACHED_PROVIDER_KEY == key:
+            _PROVIDER_REUSE_COUNT += 1
+            return _CACHED_PROVIDER
+        if _CACHED_PROVIDER is not None:
+            _RETIRED_PROVIDERS.append(_CACHED_PROVIDER)
+        provider = _build_llm_provider(settings)
+        _CACHED_PROVIDER = provider
+        _CACHED_PROVIDER_KEY = key
+        _PROVIDER_INIT_COUNT += 1
+        return provider
+
+
+async def warmup_llm_provider() -> LLMProvider:
+    """Lifecycle startup hook: instantiate and pre-warm reusable provider SDK/HTTP clients."""
+    provider = get_llm_provider()
+    await provider.warmup()
+    log_event(
+        logger,
+        "llm_provider_warmed_up",
+        provider=provider.provider_name,
+        model=provider.model_name,
+    )
+    return provider
+
+
+async def close_llm_providers() -> None:
+    """Lifecycle shutdown hook: close all cached and retired reusable SDK/HTTP clients."""
+    global _CACHED_PROVIDER, _CACHED_PROVIDER_KEY
+    with _PROVIDER_LOCK:
+        to_close: list[LLMProvider] = []
+        if _CACHED_PROVIDER is not None:
+            to_close.append(_CACHED_PROVIDER)
+            _CACHED_PROVIDER = None
+        _CACHED_PROVIDER_KEY = None
+        if _RETIRED_PROVIDERS:
+            to_close.extend(_RETIRED_PROVIDERS)
+            _RETIRED_PROVIDERS.clear()
+
+    for prov in to_close:
+        try:
+            await prov.aclose()
+        except Exception as exc:
+            log_event(
+                logger,
+                "llm_provider_shutdown_error",
+                provider=prov.provider_name,
+                err=type(exc).__name__,
+            )
+    if to_close:
+        log_event(logger, "llm_providers_closed", closed_count=len(to_close))
+
+
+def get_llm_lifecycle_stats() -> dict[str, Any]:
+    """Return non-sensitive lifecycle statistics for cached LLM providers and clients."""
+    with _PROVIDER_LOCK:
+        active = _CACHED_PROVIDER
+        return {
+            "provider_init_count": _PROVIDER_INIT_COUNT,
+            "provider_reuse_count": _PROVIDER_REUSE_COUNT,
+            "active_provider": active.lifecycle_stats() if active is not None else None,
+        }

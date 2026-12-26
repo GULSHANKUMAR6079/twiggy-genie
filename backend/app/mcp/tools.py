@@ -171,20 +171,17 @@ def exec_add_to_cart(
     replace_cart: bool = False,
 ) -> CartOut:
     def _op(db: Any, user: Any) -> CartOut:
-        if replace_cart:
-            commerce_service.clear_cart(db, user)
         if action == "remove" or (action == "set" and quantity == 0):
-            current = commerce_service.get_cart(db, user)
-            target = next((i for i in current.items if i.dish_id == dish_id.strip().upper()), None)
-            if target is None:
-                return current
-            return commerce_service.remove_cart_item(db, user, item_id=target.id)
+            return commerce_service.set_cart_dish_quantity(
+                db, user, dish_id=dish_id, quantity=0, replace_cart=replace_cart
+            )
         if action == "set":
-            current = commerce_service.get_cart(db, user)
-            target = next((i for i in current.items if i.dish_id == dish_id.strip().upper()), None)
-            if target is not None:
-                return commerce_service.update_cart_item(db, user, item_id=target.id, quantity=quantity)
-        return commerce_service.add_to_cart(db, user, dish_id=dish_id, quantity=quantity)
+            return commerce_service.set_cart_dish_quantity(
+                db, user, dish_id=dish_id, quantity=quantity, replace_cart=replace_cart
+            )
+        return commerce_service.add_to_cart(
+            db, user, dish_id=dish_id, quantity=quantity, replace_cart=replace_cart
+        )
 
     return _run_tool("add_to_cart", _op)
 

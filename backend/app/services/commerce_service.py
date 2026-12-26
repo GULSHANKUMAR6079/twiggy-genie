@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.config import get_settings
 from app.core.constants import CITY_CENTERS, canonicalize_city
@@ -31,6 +32,7 @@ from app.models.entities import (
     OrderStatusEvent,
     Restaurant,
     User,
+    new_uuid,
 )
 from app.schemas.commerce import (
     CartItemOut,
@@ -302,15 +304,7 @@ def search_restaurants(
     return results[: max(1, min(limit, 120))]
 
 
-def get_restaurant(db: Session, user: User, restaurant_id: str) -> RestaurantSummaryOut:
-    stmt = (
-        select(Restaurant)
-        .options(joinedload(Restaurant.dishes))
-        .where(Restaurant.id == restaurant_id.strip().upper())
-    )
-    rest = db.scalars(stmt).unique().first()
-    if rest is None:
-        raise NotFoundError(code="RESTAURANT_NOT_FOUND", message=f"Restaurant '{restaurant_id}' was not found.")
+def _restaurant_to_summary(rest: Restaurant, user: User) -> RestaurantSummaryOut:
     dishes = [d for d in rest.dishes if d.is_available]
     min_prep = min((d.prep_minutes for d in dishes), default=15)
     eta = _compute_eta_for_restaurant(rest, user, prep_minutes=min_prep)
@@ -336,6 +330,18 @@ def get_restaurant(db: Session, user: User, restaurant_id: str) -> RestaurantSum
     )
 
 
+def get_restaurant(db: Session, user: User, restaurant_id: str) -> RestaurantSummaryOut:
+    stmt = (
+        select(Restaurant)
+        .options(joinedload(Restaurant.dishes))
+        .where(Restaurant.id == restaurant_id.strip().upper())
+    )
+    rest = db.scalars(stmt).unique().first()
+    if rest is None:
+        raise NotFoundError(code="RESTAURANT_NOT_FOUND", message=f"Restaurant '{restaurant_id}' was not found.")
+    return _restaurant_to_summary(rest, user)
+
+
 def get_menu(
     db: Session,
     user: User,
@@ -358,7 +364,7 @@ def get_menu(
     if rest is None:
         raise NotFoundError(code="RESTAURANT_NOT_FOUND", message=f"Restaurant '{restaurant_id}' was not found.")
 
-    summary = get_restaurant(db, user, rest.id)
+    summary = _restaurant_to_summary(rest, user)
     q_norm = query.strip().lower() if query and query.strip() else None
 
     out_dishes: list[DishOut] = []
@@ -484,7 +490,14 @@ def get_cart(db: Session, user: User) -> CartOut:
     return _serialize_cart(cart, user)
 
 
-def add_to_cart(db: Session, user: User, dish_id: str, quantity: int = 1) -> CartOut:
+def add_to_cart(
+    db: Session,
+    user: User,
+    dish_id: str,
+    quantity: int = 1,
+    *,
+    replace_cart: bool = False,
+) -> CartOut:
     if quantity < 1 or quantity > 50:
         raise AppError(code="INVALID_QUANTITY", message="Quantity must be between 1 and 50.", status_code=422)
 
@@ -509,7 +522,12 @@ def add_to_cart(db: Session, user: User, dish_id: str, quantity: int = 1) -> Car
         raise
 
     cart = _load_or_create_cart(db, user)
-    if cart.items and cart.restaurant_id and cart.restaurant_id != restaurant.id:
+    if replace_cart and cart.items:
+        db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
+        set_committed_value(cart, "items", [])
+        cart.restaurant_id = None
+        cart.restaurant = None
+    elif cart.items and cart.restaurant_id and cart.restaurant_id != restaurant.id:
         raise ConflictError(
             code="DIFFERENT_RESTAURANT_IN_CART",
             message=(
@@ -523,6 +541,7 @@ def add_to_cart(db: Session, user: User, dish_id: str, quantity: int = 1) -> Car
         )
 
     cart.restaurant_id = restaurant.id
+    cart.restaurant = restaurant
     existing = next((i for i in cart.items if i.dish_id == dish.id), None)
     if existing is not None:
         new_qty = existing.quantity + quantity
@@ -534,12 +553,22 @@ def add_to_cart(db: Session, user: User, dish_id: str, quantity: int = 1) -> Car
             )
         existing.quantity = new_qty
     else:
-        db.add(CartItem(cart_id=cart.id, dish_id=dish.id, quantity=quantity))
+        now = datetime.now(UTC)
+        new_item = CartItem(
+            id=new_uuid(),
+            cart_id=cart.id,
+            dish_id=dish.id,
+            quantity=quantity,
+            created_at=now,
+            updated_at=now,
+        )
+        new_item.dish = dish
+        cart.items.append(new_item)
 
     cart.version += 1
     db.commit()
-    db.expire_all()
-    cart = _load_or_create_cart(db, user)
+    if db.expire_on_commit:
+        cart = _load_or_create_cart(db, user)
     return _serialize_cart(cart, user)
 
 
@@ -549,29 +578,92 @@ def update_cart_item(db: Session, user: User, item_id: str, quantity: int) -> Ca
 
     item = db.scalars(
         select(CartItem)
-        .options(joinedload(CartItem.cart), joinedload(CartItem.dish).joinedload(Dish.restaurant))
+        .options(
+            joinedload(CartItem.cart).joinedload(Cart.restaurant),
+            joinedload(CartItem.cart).joinedload(Cart.items).joinedload(CartItem.dish),
+            joinedload(CartItem.dish).joinedload(Dish.restaurant),
+        )
         .where(CartItem.id == item_id)
-    ).first()
+    ).unique().first()
     if item is None:
         raise NotFoundError(code="CART_ITEM_NOT_FOUND", message=f"Cart item '{item_id}' not found.")
     if item.cart.user_id != user.id:
         raise ForbiddenError(code="CART_OWNERSHIP_VIOLATION", message="You cannot modify another user's cart.")
 
+    cart = item.cart
     if quantity == 0:
-        db.delete(item)
-        db.flush()
+        cart.items.remove(item)
+        if not cart.items:
+            cart.restaurant_id = None
+            cart.restaurant = None
     else:
         validate_dish_for_user(user.profile, item.dish.restaurant, item.dish)
         item.quantity = quantity
 
-    item.cart.version += 1
-    db.flush()
-    remaining = db.scalars(select(CartItem).where(CartItem.cart_id == item.cart.id)).all()
-    if not remaining:
-        item.cart.restaurant_id = None
+    cart.version += 1
     db.commit()
-    db.expire_all()
+    if db.expire_on_commit:
+        cart = _load_or_create_cart(db, user)
+    return _serialize_cart(cart, user)
+
+
+def set_cart_dish_quantity(
+    db: Session,
+    user: User,
+    dish_id: str,
+    quantity: int,
+    *,
+    replace_cart: bool = False,
+) -> CartOut:
+    """Set exact quantity (or remove when quantity == 0) for a dish in the user's cart
+    within a single transaction and without redundant cart reloads."""
+    if quantity < 0 or quantity > 50:
+        raise AppError(code="INVALID_QUANTITY", message="Quantity must be between 0 and 50.", status_code=422)
+
+    if replace_cart and quantity > 0:
+        return add_to_cart(db, user, dish_id=dish_id, quantity=quantity, replace_cart=True)
+
+    dish_id_norm = dish_id.strip().upper()
     cart = _load_or_create_cart(db, user)
+    if replace_cart and quantity == 0:
+        if cart.items:
+            db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
+            set_committed_value(cart, "items", [])
+            cart.restaurant_id = None
+            cart.restaurant = None
+            cart.version += 1
+            db.commit()
+            if db.expire_on_commit:
+                cart = _load_or_create_cart(db, user)
+        return _serialize_cart(cart, user)
+
+    target = next((i for i in cart.items if i.dish_id == dish_id_norm), None)
+    if quantity == 0:
+        if target is None:
+            return _serialize_cart(cart, user)
+        cart.items.remove(target)
+        if not cart.items:
+            cart.restaurant_id = None
+            cart.restaurant = None
+        cart.version += 1
+        db.commit()
+        if db.expire_on_commit:
+            cart = _load_or_create_cart(db, user)
+        return _serialize_cart(cart, user)
+
+    if target is None:
+        return add_to_cart(db, user, dish_id=dish_id_norm, quantity=quantity, replace_cart=replace_cart)
+
+    restaurant = cart.restaurant
+    if restaurant is None:
+        restaurant = db.get(Restaurant, target.dish.restaurant_id)
+    assert restaurant is not None
+    validate_dish_for_user(user.profile, restaurant, target.dish)
+    target.quantity = quantity
+    cart.version += 1
+    db.commit()
+    if db.expire_on_commit:
+        cart = _load_or_create_cart(db, user)
     return _serialize_cart(cart, user)
 
 
@@ -581,12 +673,15 @@ def remove_cart_item(db: Session, user: User, item_id: str) -> CartOut:
 
 def clear_cart(db: Session, user: User) -> CartOut:
     cart = _load_or_create_cart(db, user)
-    db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
+    if cart.items:
+        db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
+        set_committed_value(cart, "items", [])
     cart.restaurant_id = None
+    cart.restaurant = None
     cart.version += 1
     db.commit()
-    db.expire_all()
-    cart = _load_or_create_cart(db, user)
+    if db.expire_on_commit:
+        cart = _load_or_create_cart(db, user)
     return _serialize_cart(cart, user)
 
 
@@ -782,6 +877,7 @@ def place_order(
     delivery_address = conf.snapshot_json.get("delivery_address") or _get_user_delivery_address(user, restaurant.city)
 
     order = Order(
+        id=new_uuid(),
         user_id=user.id,
         restaurant_id=restaurant.id,
         confirmation_id=conf.id,
@@ -795,13 +891,15 @@ def place_order(
         estimated_delivery_at=est_deliv,
         updated_at=current_time,
     )
+    order.restaurant = restaurant
     db.add(order)
     db.flush()
 
     for item in cart.items:
         unit_price = Decimal(item.dish.price).quantize(Decimal("0.01"))
-        db.add(
+        order.items.append(
             OrderItem(
+                id=new_uuid(),
                 order_id=order.id,
                 dish_id=item.dish_id,
                 dish_name=item.dish.name,
@@ -813,8 +911,9 @@ def place_order(
             )
         )
 
-    db.add(
+    order.events.append(
         OrderStatusEvent(
+            id=new_uuid(),
             order_id=order.id,
             from_status=None,
             to_status=OrderStatus.PLACED.value,
@@ -826,7 +925,9 @@ def place_order(
     conf.order_id = order.id
     # Clear cart cleanly
     db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
+    set_committed_value(cart, "items", [])
     cart.restaurant_id = None
+    cart.restaurant = None
     cart.version += 1
 
     try:
@@ -847,12 +948,14 @@ def place_order(
         total_amount=str(order.total_amount),
     )
 
-    return get_order(db, user, order.id, now=current_time)
+    if db.expire_on_commit:
+        return get_order(db, user, order.id, now=current_time)
+    return _order_to_out(order)
 
 
-def advance_order_lifecycle(db: Session, order: Order, now: datetime | None = None) -> Order:
-    """Deterministically advance order status according to elapsed time since placement."""
-    current_time = _ensure_utc(now or datetime.now(UTC))
+def _apply_pending_transitions(order: Order, current_time: datetime) -> bool:
+    """Apply any due simulated transitions to `order` in-place (no commit).
+    Returns True if at least one state transition was staged."""
     current_status = OrderStatus(order.status)
     transitions = pending_transitions(
         current=current_status,
@@ -861,15 +964,16 @@ def advance_order_lifecycle(db: Session, order: Order, now: datetime | None = No
         durations=_sim_durations(),
     )
     if not transitions:
-        return order
+        return False
 
     prev = current_status
     for next_state, occurred_at in transitions:
         assert_transition(prev, next_state)
         order.status = next_state.value
         order.updated_at = occurred_at
-        db.add(
+        order.events.append(
             OrderStatusEvent(
+                id=new_uuid(),
                 order_id=order.id,
                 from_status=prev.value,
                 to_status=next_state.value,
@@ -878,9 +982,18 @@ def advance_order_lifecycle(db: Session, order: Order, now: datetime | None = No
             )
         )
         prev = next_state
+    return True
+
+
+def advance_order_lifecycle(db: Session, order: Order, now: datetime | None = None) -> Order:
+    """Deterministically advance order status according to elapsed time since placement."""
+    current_time = _ensure_utc(now or datetime.now(UTC))
+    if not _apply_pending_transitions(order, current_time):
+        return order
 
     db.commit()
-    db.refresh(order)
+    if db.expire_on_commit:
+        db.refresh(order)
     return order
 
 
@@ -947,6 +1060,7 @@ def _order_to_out(order: Order) -> OrderOut:
 
 
 def list_orders(db: Session, user: User, now: datetime | None = None) -> list[OrderOut]:
+    current_time = _ensure_utc(now or datetime.now(UTC))
     stmt = (
         select(Order)
         .options(
@@ -957,21 +1071,26 @@ def list_orders(db: Session, user: User, now: datetime | None = None) -> list[Or
         .where(Order.user_id == user.id)
         .order_by(Order.placed_at.desc())
     )
-    orders = db.scalars(stmt).unique().all()
-    result = []
+    orders = list(db.scalars(stmt).unique().all())
+    any_changed = False
     for o in orders:
-        advance_order_lifecycle(db, o, now=now)
-        # Re-query fresh events if advanced
-        reloaded = _load_order_owned(db, user, o.id)
-        result.append(_order_to_out(reloaded))
-    return result
+        if _apply_pending_transitions(o, current_time):
+            any_changed = True
+    if any_changed:
+        db.commit()
+        if db.expire_on_commit:
+            orders = list(db.scalars(stmt).unique().all())
+    return [_order_to_out(o) for o in orders]
 
 
 def get_order(db: Session, user: User, order_id: str, now: datetime | None = None) -> OrderOut:
+    current_time = _ensure_utc(now or datetime.now(UTC))
     order = _load_order_owned(db, user, order_id)
-    advance_order_lifecycle(db, order, now=now)
-    reloaded = _load_order_owned(db, user, order_id)
-    return _order_to_out(reloaded)
+    if _apply_pending_transitions(order, current_time):
+        db.commit()
+        if db.expire_on_commit:
+            order = _load_order_owned(db, user, order_id)
+    return _order_to_out(order)
 
 
 def track_order(db: Session, user: User, order_id: str, now: datetime | None = None) -> OrderTrackOut:
@@ -1001,10 +1120,12 @@ def cancel_order(
 ) -> OrderOut:
     current_time = _ensure_utc(now or datetime.now(UTC))
     order = _load_order_owned(db, user, order_id)
-    advance_order_lifecycle(db, order, now=current_time)
+    advanced = _apply_pending_transitions(order, current_time)
 
     current_status = OrderStatus(order.status)
     if not can_cancel(current_status):
+        if advanced:
+            db.commit()
         raise ConflictError(
             code="ORDER_NOT_CANCELLABLE",
             message=f"Order cannot be cancelled once it is in state '{current_status.value}'.",
@@ -1016,8 +1137,9 @@ def cancel_order(
     order.cancelled_at = current_time
     order.cancellation_reason = (reason or "Cancelled by user").strip()
     order.updated_at = current_time
-    db.add(
+    order.events.append(
         OrderStatusEvent(
+            id=new_uuid(),
             order_id=order.id,
             from_status=current_status.value,
             to_status=OrderStatus.CANCELLED.value,
@@ -1027,4 +1149,6 @@ def cancel_order(
     )
     db.commit()
     log_event(logger, "order_cancelled", user_id=user.id, order_id=order.id, from_status=current_status.value)
-    return get_order(db, user, order.id, now=current_time)
+    if db.expire_on_commit:
+        return get_order(db, user, order.id, now=current_time)
+    return _order_to_out(order)

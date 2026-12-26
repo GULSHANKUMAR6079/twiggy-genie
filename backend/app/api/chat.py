@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC
 
@@ -10,15 +11,17 @@ from sqlalchemy.orm import Session
 from sse_starlette.sse import EventSourceResponse
 
 from app.agent.orchestrator import (
+    PreparedAgentTurn,
     create_conversation,
     list_conversations,
     load_conversation_owned,
-    run_agent_turn,
-    stream_agent_turn,
+    prepare_agent_turn,
+    run_agent_turn_prepared,
+    stream_agent_turn_prepared,
 )
 from app.api.deps import get_current_user
 from app.core.errors import AppError
-from app.db.session import SessionLocal, get_db
+from app.db.session import get_db
 from app.models.entities import User
 from app.schemas.agent import (
     AgentTurnResultOut,
@@ -29,7 +32,6 @@ from app.schemas.agent import (
     MessageSendRequest,
     ToolTraceEvent,
 )
-from app.services.auth_service import load_user_full
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -106,41 +108,52 @@ async def send_message(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> AgentTurnResultOut:
-    conv = load_conversation_owned(db, user, conversation_id)
-    return await run_agent_turn(db, user, conv, req.content)
+    def _prepare() -> PreparedAgentTurn:
+        try:
+            conv = load_conversation_owned(db, user, conversation_id)
+            return prepare_agent_turn(db, user, conv, req.content)
+        finally:
+            # Release pooled DB connection immediately before multi-second LLM calls
+            db.close()
+
+    prepared = await asyncio.to_thread(_prepare)
+    return await run_agent_turn_prepared(prepared)
 
 
 @router.post("/conversations/{conversation_id}/messages/stream")
-async def stream_message(
+def stream_message(
     conversation_id: str,
     req: MessageSendRequest,
     request: Request,
     user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> EventSourceResponse:
-    """Server-Sent Events streaming endpoint for Genie agent turns."""
-    user_id = user.id
-    content = req.content
+    """Server-Sent Events streaming endpoint for Genie agent turns.
 
-    # Validate ownership up front so 403/404 returns proper HTTP status before streaming starts
-    with SessionLocal() as check_db:
-        fresh_u = load_user_full(check_db, user_id)
-        load_conversation_owned(check_db, fresh_u, conversation_id)
+    Runs pre-stream ownership verification, live-cart read, and user-message
+    persistence on the FastAPI worker threadpool using the already-authenticated
+    `user` and request `db` session, then closes `db` immediately so zero DB
+    connections or transactions remain open during the SSE stream.
+    """
+    try:
+        conv = load_conversation_owned(db, user, conversation_id)
+        prepared = prepare_agent_turn(db, user, conv, req.content)
+    finally:
+        # Release pooled DB connection BEFORE EventSourceResponse starts streaming
+        db.close()
 
     async def event_generator():
-        with SessionLocal() as db:
-            fresh_user = load_user_full(db, user_id)
-            conv = load_conversation_owned(db, fresh_user, conversation_id)
-            try:
-                async for ev in stream_agent_turn(db, fresh_user, conv, content):
-                    if await request.is_disconnected():
-                        break
-                    yield {"event": ev["event"], "data": json.dumps(ev["data"], default=str)}
-            except AppError as exc:
-                yield {"event": "error", "data": json.dumps(exc.to_dict())}
-            except Exception as exc:
-                yield {
-                    "event": "error",
-                    "data": json.dumps({"error": {"code": "STREAM_ERROR", "message": str(exc)}}),
-                }
+        try:
+            async for ev in stream_agent_turn_prepared(prepared):
+                if await request.is_disconnected():
+                    break
+                yield {"event": ev["event"], "data": json.dumps(ev["data"], default=str)}
+        except AppError as exc:
+            yield {"event": "error", "data": json.dumps(exc.to_dict())}
+        except Exception as exc:
+            yield {
+                "event": "error",
+                "data": json.dumps({"error": {"code": "STREAM_ERROR", "message": str(exc)}}),
+            }
 
     return EventSourceResponse(event_generator())

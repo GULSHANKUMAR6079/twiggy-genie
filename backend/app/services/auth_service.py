@@ -202,7 +202,16 @@ def authenticate_bearer_token(db: Session, raw_token: str | None) -> User:
         raise AuthError(code="MISSING_TOKEN", message="Bearer token is required.")
 
     digest = hash_token(raw_token.strip())
-    token_row = db.scalar(select(AuthToken).where(AuthToken.token_hash == digest))
+    stmt = (
+        select(AuthToken)
+        .options(
+            joinedload(AuthToken.user).joinedload(User.profile),
+            joinedload(AuthToken.user).joinedload(User.addresses),
+            joinedload(AuthToken.user).joinedload(User.preferences),
+        )
+        .where(AuthToken.token_hash == digest)
+    )
+    token_row = db.scalars(stmt).unique().first()
     if token_row is None:
         log_event(logger, "auth_invalid_token")
         raise AuthError(code="INVALID_TOKEN", message="Invalid bearer token.")
@@ -216,9 +225,51 @@ def authenticate_bearer_token(db: Session, raw_token: str | None) -> User:
         log_event(logger, "auth_expired_token", user_id=token_row.user_id)
         raise AuthError(code="TOKEN_EXPIRED", message="Bearer token has expired.")
 
+    if token_row.user is None:
+        raise NotFoundError(code="USER_NOT_FOUND", message="Authenticated user no longer exists.")
+
     token_row.last_used_at = now
     db.commit()
-    return load_user_full(db, token_row.user_id)
+    if db.expire_on_commit:
+        return load_user_full(db, token_row.user_id)
+    return token_row.user
+
+
+def authenticate_bearer_token_user_id(db: Session, raw_token: str | None) -> str:
+    """Authenticate a bearer token and return the owning user_id without hydrating
+    unused profile/address/preference graphs (used by /mcp ASGI middleware before
+    tool execution opens its own transactional session)."""
+    if not raw_token or not raw_token.strip():
+        log_event(logger, "auth_missing_token")
+        raise AuthError(code="MISSING_TOKEN", message="Bearer token is required.")
+
+    digest = hash_token(raw_token.strip())
+    row = db.execute(
+        select(AuthToken, User.id)
+        .outerjoin(User, User.id == AuthToken.user_id)
+        .where(AuthToken.token_hash == digest)
+    ).first()
+    if row is None:
+        log_event(logger, "auth_invalid_token")
+        raise AuthError(code="INVALID_TOKEN", message="Invalid bearer token.")
+
+    token_row, user_exists = row
+    now = datetime.now(UTC)
+    if token_row.revoked_at is not None:
+        log_event(logger, "auth_revoked_token", user_id=token_row.user_id)
+        raise AuthError(code="TOKEN_REVOKED", message="Bearer token has been revoked.")
+
+    if _ensure_utc(token_row.expires_at) <= now:
+        log_event(logger, "auth_expired_token", user_id=token_row.user_id)
+        raise AuthError(code="TOKEN_EXPIRED", message="Bearer token has expired.")
+
+    if user_exists is None:
+        raise NotFoundError(code="USER_NOT_FOUND", message="Authenticated user no longer exists.")
+
+    uid = token_row.user_id
+    token_row.last_used_at = now
+    db.commit()
+    return uid
 
 
 def revoke_bearer_token(db: Session, raw_token: str) -> None:

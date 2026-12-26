@@ -6,6 +6,7 @@ authentication via ASGI middleware.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Literal
 
@@ -31,7 +32,7 @@ from app.mcp.tools import (
     exec_view_cart,
 )
 from app.schemas.commerce import CartOut, OrderOut, OrderPreviewOut, OrderTrackOut
-from app.services.auth_service import authenticate_bearer_token
+from app.services.auth_service import authenticate_bearer_token_user_id
 
 logger = get_logger("mcp.server")
 
@@ -214,6 +215,11 @@ def create_mcp_server() -> tuple[FastMCP, ASGIApp]:
     return server, MCPBearerAuthMiddleware(raw_app)
 
 
+def _authenticate_mcp_token_sync(raw_token: str | None) -> str:
+    with SessionLocal() as db:
+        return authenticate_bearer_token_user_id(db, raw_token)
+
+
 class MCPBearerAuthMiddleware:
     """ASGI middleware enforcing per-user Bearer token authentication on /mcp."""
 
@@ -239,9 +245,7 @@ class MCPBearerAuthMiddleware:
                 raw_token = parts[1].strip()
 
         try:
-            with SessionLocal() as db:
-                user = authenticate_bearer_token(db, raw_token)
-                uid = user.id
+            uid = await asyncio.to_thread(_authenticate_mcp_token_sync, raw_token)
         except AuthError as exc:
             log_event(logger, "mcp_auth_rejected", error_code=exc.code, path=scope.get("path"))
             resp = JSONResponse(

@@ -10,7 +10,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.routing import Route
 
-from app.agent.llm_provider import validate_runtime_llm_config
+from app.agent.llm_provider import (
+    close_llm_providers,
+    validate_runtime_llm_config,
+    warmup_llm_provider,
+)
 from app.api import auth, cart, chat, health, orders, restaurants
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -28,10 +32,14 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         validate_runtime_llm_config(settings)
+        await warmup_llm_provider()
         log_event(logger, "server_starting")
-        async with mcp_server.session_manager.run():
-            yield
-        log_event(logger, "server_stopped")
+        try:
+            async with mcp_server.session_manager.run():
+                yield
+        finally:
+            await close_llm_providers()
+            log_event(logger, "server_stopped")
 
     app = FastAPI(
         title="Twiggy Genie API & MCP Server",

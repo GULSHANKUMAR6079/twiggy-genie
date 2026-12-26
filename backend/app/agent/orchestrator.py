@@ -9,10 +9,11 @@ import re
 import time
 import uuid
 from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.agent.llm_provider import LLMProvider, LLMResponse, TokenUsage, get_llm_provider
@@ -21,7 +22,8 @@ from app.agent.tool_executor import TOOL_LABELS, TOOL_SCHEMAS, execute_mcp_tool
 from app.core.config import get_settings
 from app.core.errors import AppError, ForbiddenError, NotFoundError
 from app.core.logging import get_logger, log_event
-from app.models.entities import Conversation, ConversationMessage, User
+from app.db.session import SessionLocal
+from app.models.entities import Conversation, ConversationMessage, User, new_uuid
 from app.schemas.agent import (
     AgentTurnResultOut,
     ConversationMessageOut,
@@ -346,15 +348,151 @@ async def _invoke_llm(
     )
 
 
-async def stream_agent_turn(
+@dataclass
+class PreparedAgentTurn:
+    """Snapshot produced by a short pre-LLM DB transaction so no DB session or
+    transaction stays open across multi-second LLM / SSE streaming waits."""
+
+    user: User
+    conversation_id: str
+    user_message_id: str
+    user_content: str
+    state: dict[str, Any]
+    explicit_confirm: bool
+    had_pending_preview: bool
+    high_value_ack_asked: bool
+    live_cart: dict[str, Any]
+    prior_msgs: list[dict[str, str]]
+    has_prior_assistant_turns: bool
+
+
+def prepare_agent_turn(
     db: Session,
     user: User,
     conversation: Conversation,
     user_content: str,
+) -> PreparedAgentTurn:
+    """Persist the user's message and read the authoritative live DB cart in ONE short
+    transaction, committing before any LLM or SSE streaming work begins."""
+    now = datetime.now(UTC)
+    cleaned_content = user_content.strip()
+    user_msg = ConversationMessage(
+        id=new_uuid(),
+        conversation_id=conversation.id,
+        role="user",
+        content=cleaned_content,
+        created_at=now,
+    )
+    conversation.messages.append(user_msg)
+    if conversation.title == "New order chat" and cleaned_content:
+        conversation.title = cleaned_content[:72]
+
+    state = _update_session_constraints(conversation.state_json or {}, user_content)
+    explicit_confirm = is_explicit_order_confirmation(user_content)
+    had_pending_preview = bool(state.get("pending_preview"))
+    high_value_ack_asked = bool(state.get("high_value_ack_asked"))
+
+    # Load authoritative live DB cart BEFORE db.commit() so the read stays in the
+    # same transaction and NO open transaction persists across LLM / SSE waits.
+    live_cart: dict[str, Any] = commerce_service.get_cart(db, user).model_dump(mode="json")
+
+    # Build LLM message history from the already-loaded conversation messages (last 16)
+    ordered_msgs = sorted(conversation.messages, key=lambda m: _ensure_utc(m.created_at))[-16:]
+    has_prior_assistant_turns = any(m.role == "assistant" for m in ordered_msgs)
+    prior_msgs: list[dict[str, str]] = [
+        {"role": m.role, "content": m.content}
+        for m in ordered_msgs
+        if m.role in ("user", "assistant")
+    ]
+
+    # Ensure profile/preferences are materialized on `user` before session close
+    _ = user.profile
+    _ = list(user.addresses or [])
+    _ = list(user.preferences or [])
+
+    db.commit()
+
+    return PreparedAgentTurn(
+        user=user,
+        conversation_id=conversation.id,
+        user_message_id=user_msg.id,
+        user_content=user_content,
+        state=state,
+        explicit_confirm=explicit_confirm,
+        had_pending_preview=had_pending_preview,
+        high_value_ack_asked=high_value_ack_asked,
+        live_cart=live_cart,
+        prior_msgs=prior_msgs,
+        has_prior_assistant_turns=has_prior_assistant_turns,
+    )
+
+
+def persist_agent_turn_result(
+    db: Session,
     *,
+    conversation_id: str,
+    final_text: str,
+    tool_traces: list[ToolTraceEvent],
+    latest_preview: dict[str, Any] | None,
+    state: dict[str, Any],
+    conversation: Conversation | None = None,
+) -> tuple[str, datetime]:
+    """Persist the assistant message and updated conversation state without redundant reloads."""
+    now = datetime.now(UTC)
+    msg_id = new_uuid()
+    assistant_msg = ConversationMessage(
+        id=msg_id,
+        conversation_id=conversation_id,
+        role="assistant",
+        content=final_text,
+        tool_traces_json=[t.model_dump(mode="json") for t in tool_traces],
+        preview_json=latest_preview,
+        created_at=now,
+    )
+    if conversation is not None:
+        conversation.messages.append(assistant_msg)
+        conversation.state_json = dict(state)
+        conversation.updated_at = now
+    else:
+        db.add(assistant_msg)
+        db.execute(
+            update(Conversation)
+            .where(Conversation.id == conversation_id)
+            .values(state_json=dict(state), updated_at=now)
+        )
+    db.commit()
+    return msg_id, now
+
+
+def _persist_agent_turn_short_session(
+    *,
+    conversation_id: str,
+    final_text: str,
+    tool_traces: list[ToolTraceEvent],
+    latest_preview: dict[str, Any] | None,
+    state: dict[str, Any],
+) -> tuple[str, datetime]:
+    with SessionLocal() as persist_db:
+        return persist_agent_turn_result(
+            persist_db,
+            conversation_id=conversation_id,
+            final_text=final_text,
+            tool_traces=tool_traces,
+            latest_preview=latest_preview,
+            state=state,
+            conversation=None,
+        )
+
+
+async def stream_agent_turn_prepared(
+    prepared: PreparedAgentTurn,
+    *,
+    db: Session | None = None,
+    conversation: Conversation | None = None,
     provider: LLMProvider | None = None,
 ) -> AsyncGenerator[dict[str, Any], None]:
-    """Run one conversational turn, yielding real-time SSE event dicts as tools and text execute."""
+    """Run one conversational turn from a `PreparedAgentTurn` snapshot, ensuring zero DB
+    connections or transactions stay open during LLM calls and SSE streaming."""
     t_total_start = time.perf_counter()
     settings = get_settings()
     turn_deadline = time.monotonic() + max(1.0, float(settings.llm_turn_deadline_seconds))
@@ -362,35 +500,19 @@ async def stream_agent_turn(
     used_provider = llm.provider_name
     used_model = llm.model_name
 
-    # Persist user message immediately
-    user_msg = ConversationMessage(
-        conversation_id=conversation.id,
-        role="user",
-        content=user_content.strip(),
-    )
-    db.add(user_msg)
-    if conversation.title == "New order chat" and user_content.strip():
-        conversation.title = user_content.strip()[:72]
-
-    state = _update_session_constraints(conversation.state_json or {}, user_content)
-    explicit_confirm = is_explicit_order_confirmation(user_content)
-    had_pending_preview = bool(state.get("pending_preview"))
-    high_value_ack_asked = bool(state.get("high_value_ack_asked"))
-
-    db.commit()
-    db.refresh(conversation)
-
-    # Load the authenticated user's authoritative live DB cart before invoking the LLM
-    # so a new conversation NEVER assumes the user's cart is empty.
-    live_cart: dict[str, Any] = commerce_service.get_cart(db, user).model_dump(mode="json")
+    user = prepared.user
+    conversation_id = prepared.conversation_id
+    user_content = prepared.user_content
+    state = dict(prepared.state)
+    explicit_confirm = prepared.explicit_confirm
+    had_pending_preview = prepared.had_pending_preview
+    high_value_ack_asked = prepared.high_value_ack_asked
+    live_cart: dict[str, Any] = dict(prepared.live_cart)
     cart_has_items = bool(live_cart.get("items"))
 
-    # Build LLM message history from persisted turns (last 16 messages)
-    prior_msgs = sorted(conversation.messages, key=lambda m: _ensure_utc(m.created_at))[-16:]
-    has_prior_assistant_turns = any(m.role == "assistant" for m in prior_msgs)
     vague_clarification_required = is_underspecified_vague_request(
         user_content,
-        has_prior_assistant_turns=has_prior_assistant_turns,
+        has_prior_assistant_turns=prepared.has_prior_assistant_turns,
         cart_has_items=cart_has_items,
     )
     checkout_ready_with_cart = (
@@ -400,13 +522,12 @@ async def stream_agent_turn(
     )
     checkout_auto_preview_attempted = False
 
-    llm_messages: list[dict[str, Any]] = [
-        {"role": m.role, "content": m.content}
-        for m in prior_msgs
-        if m.role in ("user", "assistant")
-    ]
+    llm_messages: list[dict[str, Any]] = list(prepared.prior_msgs)
 
-    yield {"event": "meta", "data": {"conversation_id": conversation.id, "user_message_id": user_msg.id}}
+    yield {
+        "event": "meta",
+        "data": {"conversation_id": conversation_id, "user_message_id": prepared.user_message_id},
+    }
 
     tool_traces: list[ToolTraceEvent] = []
     latest_cart: dict[str, Any] | None = None
@@ -521,7 +642,7 @@ async def stream_agent_turn(
                 logger,
                 "agent_degenerate_model_response",
                 user_id=user.id,
-                conversation_id=conversation.id,
+                conversation_id=conversation_id,
                 raw_len=len(resp.text or ""),
                 tool_count=len(tool_traces),
             )
@@ -769,26 +890,33 @@ async def stream_agent_turn(
         yield {"event": "token", "data": {"delta": final_text[i : i + chunk_size]}}
         await asyncio.sleep(0)
 
-    # Persist assistant message and updated conversation state
-    assistant_msg = ConversationMessage(
-        conversation_id=conversation.id,
-        role="assistant",
-        content=final_text,
-        tool_traces_json=[t.model_dump(mode="json") for t in tool_traces],
-        preview_json=latest_preview,
-    )
-    db.add(assistant_msg)
-    conversation.state_json = dict(state)
-    conversation.updated_at = datetime.now(UTC)
-    db.commit()
-    db.refresh(assistant_msg)
+    # Persist assistant message and updated conversation state in a short transaction
+    if db is not None:
+        assistant_msg_id, assistant_created_at = persist_agent_turn_result(
+            db,
+            conversation_id=conversation_id,
+            final_text=final_text,
+            tool_traces=tool_traces,
+            latest_preview=latest_preview,
+            state=state,
+            conversation=conversation,
+        )
+    else:
+        assistant_msg_id, assistant_created_at = await asyncio.to_thread(
+            _persist_agent_turn_short_session,
+            conversation_id=conversation_id,
+            final_text=final_text,
+            tool_traces=tool_traces,
+            latest_preview=latest_preview,
+            state=state,
+        )
 
     total_ms = round((time.perf_counter() - t_total_start) * 1000, 2)
     log_event(
         logger,
         "agent_turn_completed",
         user_id=user.id,
-        conversation_id=conversation.id,
+        conversation_id=conversation_id,
         tool_count=len(tool_traces),
         llm_ms=round(total_llm_ms, 2),
         tool_ms=round(total_tool_ms, 2),
@@ -798,14 +926,14 @@ async def stream_agent_turn(
     )
 
     result_out = AgentTurnResultOut(
-        conversation_id=conversation.id,
+        conversation_id=conversation_id,
         assistant_message=ConversationMessageOut(
-            id=assistant_msg.id,
+            id=assistant_msg_id,
             role="assistant",
-            content=assistant_msg.content,
+            content=final_text,
             tool_traces=tool_traces,
             preview=latest_preview,
-            created_at=assistant_msg.created_at,
+            created_at=assistant_created_at,
         ),
         tool_traces=tool_traces,
         cart=latest_cart,
@@ -825,6 +953,39 @@ async def stream_agent_turn(
         else None,
     )
     yield {"event": "done", "data": result_out.model_dump(mode="json")}
+
+
+async def stream_agent_turn(
+    db: Session,
+    user: User,
+    conversation: Conversation,
+    user_content: str,
+    *,
+    provider: LLMProvider | None = None,
+) -> AsyncGenerator[dict[str, Any], None]:
+    """Run one conversational turn, yielding real-time SSE event dicts as tools and text execute."""
+    prepared = prepare_agent_turn(db, user, conversation, user_content)
+    async for ev in stream_agent_turn_prepared(
+        prepared,
+        db=db,
+        conversation=conversation,
+        provider=provider,
+    ):
+        yield ev
+
+
+async def run_agent_turn_prepared(
+    prepared: PreparedAgentTurn,
+    *,
+    provider: LLMProvider | None = None,
+) -> AgentTurnResultOut:
+    """Non-streaming wrapper around `stream_agent_turn_prepared` (no held DB session)."""
+    final_payload: dict[str, Any] | None = None
+    async for ev in stream_agent_turn_prepared(prepared, db=None, conversation=None, provider=provider):
+        if ev["event"] == "done":
+            final_payload = ev["data"]
+    assert final_payload is not None
+    return AgentTurnResultOut.model_validate(final_payload)
 
 
 async def run_agent_turn(
