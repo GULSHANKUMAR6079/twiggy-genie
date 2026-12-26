@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Friendly character waving hello from the kitchen">
+  <defs>
+    <radialGradient id="skinA" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FFE7D1"/>
+      <stop offset="55%" stop-color="#F6BC8C"/>
+      <stop offset="100%" stop-color="#DC905B"/>
+    </radialGradient>
+    <radialGradient id="hairA" cx="35%" cy="25%" r="75%">
+      <stop offset="0%" stop-color="#4B4540"/>
+      <stop offset="55%" stop-color="#292524"/>
+      <stop offset="100%" stop-color="#171412"/>
+    </radialGradient>
+    <radialGradient id="hoodieA" cx="36%" cy="28%" r="74%">
+      <stop offset="0%" stop-color="#FB923C"/>
+      <stop offset="58%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#B43B08"/>
+    </radialGradient>
+    <linearGradient id="apronA" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="70%" stop-color="#F6EFE2"/>
+      <stop offset="100%" stop-color="#E7D9C4"/>
+    </linearGradient>
+    <radialGradient id="toqueA" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F6EFE2"/>
+      <stop offset="100%" stop-color="#E2D6C3"/>
+    </radialGradient>
+    <linearGradient id="pantsA" x1="25%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#44403C"/>
+      <stop offset="100%" stop-color="#1C1917"/>
+    </linearGradient>
+    <radialGradient id="badgeA" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="65%" stop-color="#16A34A"/>
+      <stop offset="100%" stop-color="#15803D"/>
+    </radialGradient>
+    <filter id="shadowA" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <filter id="softDropA" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#78350F" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <!-- Ground shadow -->
+  <ellipse cx="126" cy="226" rx="52" ry="10" fill="#292524" opacity="0.14" filter="url(#shadowA)"/>
+
+  <!-- Friendly wave motion arcs -->
+  <path d="M206 72 C214 78 216 90 210 99" fill="none" stroke="#F59E0B" stroke-width="3.2" stroke-linecap="round" opacity="0.85"/>
+  <path d="M215 66 C225 75 227 91 220 103" fill="none" stroke="#16A34A" stroke-width="2.6" stroke-linecap="round" opacity="0.65"/>
+
+  <g filter="url(#softDropA)">
+    <!-- Legs & Shoes -->
+    <path d="M108 182 L106 208 C106 213 110 217 115 217 L122 217 C126 217 128 212 128 207 L127 182 Z" fill="url(#pantsA)"/>
+    <path d="M131 182 L130 207 C130 212 132 217 137 217 L144 217 C149 217 152 213 152 208 L149 182 Z" fill="url(#pantsA)"/>
+    <ellipse cx="114" cy="217" rx="15" ry="7.5" fill="#EA580C"/>
+    <path d="M100 218 Q114 224 128 218 L128 221 Q114 226 100 221 Z" fill="#FFF7ED"/>
+    <ellipse cx="144" cy="217" rx="15" ry="7.5" fill="#EA580C"/>
+    <path d="M130 218 Q144 224 158 218 L158 221 Q144 226 130 221 Z" fill="#FFF7ED"/>
+
+    <!-- Left arm resting warmly -->
+    <path d="M96 130 C79 138 74 154 81 168 C85 174 94 173 97 166 C98 157 101 148 106 142 Z" fill="url(#hoodieA)"/>
+    <circle cx="88" cy="168" r="9.5" fill="url(#skinA)"/>
+
+    <!-- Right arm raised waving hello -->
+    <path d="M158 134 C177 126 190 112 197 94 C199 86 190 81 184 87 C175 98 164 111 151 119 Z" fill="url(#hoodieA)"/>
+    <ellipse cx="192" cy="91" rx="8.5" ry="6.5" transform="rotate(30 192 91)" fill="#FFEDD5"/>
+    <!-- Waving open hand -->
+    <circle cx="196" cy="83" r="11" fill="url(#skinA)"/>
+    <ellipse cx="204" cy="76" rx="4" ry="5.5" transform="rotate(18 204 76)" fill="url(#skinA)"/>
+
+    <!-- Torso / Cozy Saffron Hoodie -->
+    <rect x="92" y="120" width="72" height="68" rx="28" fill="url(#hoodieA)"/>
+    <!-- Crisp Warm Cream Chef Apron -->
+    <path d="M106 126 L150 126 L154 186 C154 191 149 194 143 194 L113 194 C107 194 102 191 102 186 Z" fill="url(#apronA)"/>
+    <!-- Apron straps & waist tie -->
+    <path d="M110 126 L112 118 M146 126 L144 118" stroke="#E7D9C4" stroke-width="4" stroke-linecap="round"/>
+    <rect x="103" y="158" width="50" height="5" rx="2.5" fill="#F59E0B" opacity="0.55"/>
+    <!-- Apron pocket with emerald kitchen badge -->
+    <rect x="115" y="168" width="26" height="16" rx="6" fill="#EFE5D4"/>
+    <circle cx="128" cy="144" r="8" fill="url(#badgeA)"/>
+    <path d="M124.2 144.2 L127 147 L132 141.5" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Neck -->
+    <rect x="119" y="112" width="18" height="14" rx="7" fill="#E39B68"/>
+
+    <!-- Ears -->
+    <circle cx="90" cy="92" r="8.5" fill="url(#skinA)"/>
+    <circle cx="166" cy="92" r="8.5" fill="url(#skinA)"/>
+
+    <!-- Consistent 3D Rounded Head -->
+    <circle cx="128" cy="88" r="37" fill="url(#skinA)"/>
+    <ellipse cx="115" cy="72" rx="11" ry="6.5" fill="#FFFFFF" opacity="0.22" transform="rotate(-18 115 72)"/>
+
+    <!-- Consistent Charcoal Hair -->
+    <path d="M91 86 C90 60 107 46 128 46 C150 46 166 60 165 86 C159 71 149 64 136 64 C124 64 116 70 108 69 C100 68 95 75 91 86 Z" fill="url(#hairA)"/>
+
+    <!-- Cute 3D Chef Toque Hat -->
+    <g transform="rotate(-7 128 46)">
+      <circle cx="110" cy="40" r="14" fill="url(#toqueA)" stroke="#DDD2C1" stroke-width="1.4"/>
+      <circle cx="128" cy="34" r="17" fill="url(#toqueA)" stroke="#DDD2C1" stroke-width="1.4"/>
+      <circle cx="146" cy="40" r="14" fill="url(#toqueA)" stroke="#DDD2C1" stroke-width="1.4"/>
+      <rect x="103" y="44" width="50" height="14" rx="6" fill="url(#toqueA)" stroke="#DDD2C1" stroke-width="1.2"/>
+      <rect x="103" y="53" width="50" height="4.5" rx="2.2" fill="#EA580C" opacity="0.85"/>
+    </g>
+
+    <!-- Warm Greeting Face -->
+    <path d="M107 78 Q114 73 121 77" fill="none" stroke="#292524" stroke-width="2.7" stroke-linecap="round"/>
+    <path d="M135 77 Q142 73 149 78" fill="none" stroke="#292524" stroke-width="2.7" stroke-linecap="round"/>
+    <circle cx="114" cy="88" r="5" fill="#1C1917"/>
+    <circle cx="112.3" cy="86.3" r="1.8" fill="#FFFFFF"/>
+    <circle cx="142" cy="88" r="5" fill="#1C1917"/>
+    <circle cx="140.3" cy="86.3" r="1.8" fill="#FFFFFF"/>
+    <ellipse cx="104" cy="97" rx="6.2" ry="3.6" fill="#FB7185" opacity="0.34"/>
+    <ellipse cx="152" cy="97" rx="6.2" ry="3.6" fill="#FB7185" opacity="0.34"/>
+    <path d="M117 101 Q128 112 139 101" fill="none" stroke="#7C2D12" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>

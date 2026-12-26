@@ -24,10 +24,20 @@ import {
   getPublicOrderCode,
   getRestaurantMonogram,
   isOrderActive,
+  type ForwardOrderStage,
   type LiveUpdatesState,
 } from '../orderUi'
+import {
+  getMilestoneVisualState,
+  getTwiggyMoment,
+  prefersReducedMotion,
+  TWIGGY_MOMENT_ANIMATION_MS,
+  twiggyMomentsTracker,
+  type TwiggyMomentsTracker,
+} from '../twiggyMoments'
 import type { Order, OrderTrack } from '../types'
 import { formatRupees, VegIndicator } from './DietBadge'
+import { TwiggyMomentVisual } from './TwiggyMomentVisual'
 
 interface OrdersViewProps {
   token: string
@@ -42,6 +52,9 @@ export interface OrderCardProps {
   cancelling?: boolean
   defaultActivityOpen?: boolean
   onCancel?: (order: Order) => void
+  momentTracker?: TwiggyMomentsTracker
+  reducedMotion?: boolean
+  initialAnimatingStage?: ForwardOrderStage | null
 }
 
 function getStatusBadgeClasses(status: Order['status']): string {
@@ -61,14 +74,63 @@ export function OrderCard({
   cancelling = false,
   defaultActivityOpen = false,
   onCancel,
+  momentTracker,
+  reducedMotion,
+  initialAnimatingStage = null,
 }: OrderCardProps) {
   const [activityOpen, setActivityOpen] = useState(defaultActivityOpen)
   const [copied, setCopied] = useState(false)
+  const [animatingStage, setAnimatingStage] = useState<ForwardOrderStage | null>(initialAnimatingStage)
+  const animationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const prevOrderIdRef = useRef<string>(order.id)
+  const tracker = momentTracker ?? twiggyMomentsTracker
+
+  useEffect(() => {
+    if (prevOrderIdRef.current !== order.id) {
+      prevOrderIdRef.current = order.id
+      if (animationTimerRef.current !== null) {
+        clearTimeout(animationTimerRef.current)
+        animationTimerRef.current = null
+      }
+      setAnimatingStage(null)
+    }
+
+    const decision = tracker.observeOrderStatus(order.id, order.status, {
+      reducedMotion: reducedMotion ?? prefersReducedMotion(),
+    })
+
+    if (decision.shouldAnimate && decision.animatingStage) {
+      if (animationTimerRef.current !== null) {
+        clearTimeout(animationTimerRef.current)
+      }
+      setAnimatingStage(decision.animatingStage)
+      animationTimerRef.current = setTimeout(() => {
+        animationTimerRef.current = null
+        setAnimatingStage(null)
+      }, TWIGGY_MOMENT_ANIMATION_MS)
+    } else if (order.status === 'CANCELLED') {
+      if (animationTimerRef.current !== null) {
+        clearTimeout(animationTimerRef.current)
+        animationTimerRef.current = null
+      }
+      setAnimatingStage(null)
+    }
+  }, [order.id, order.status, tracker, reducedMotion])
+
+  useEffect(() => {
+    return () => {
+      if (animationTimerRef.current !== null) {
+        clearTimeout(animationTimerRef.current)
+        animationTimerRef.current = null
+      }
+    }
+  }, [])
 
   const orderLabel = formatOrderNumber(order.order_number)
   const orderCode = getPublicOrderCode(order.order_number)
   const friendlyStatus = getCustomerStatusLabel(order.status, order.status_label)
   const timeline = buildOrderTimeline(order)
+  const activeMoment = getTwiggyMoment(order.status)
   const activityEvents = formatOrderActivityEvents(order.events)
   const estimate = getDeliveryEstimateView(order)
   const liveIndicator = getLiveUpdatesIndicatorView(order.status, liveState)
@@ -218,78 +280,136 @@ export function OrderCard({
           </div>
         ) : (
           <>
+            {/* Twiggy Moments Active Milestone Headline */}
+            {activeMoment && (
+              <div
+                data-testid="twiggy-moment-headline"
+                aria-live="polite"
+                className="mb-3.5 flex items-center justify-center text-center"
+              >
+                <span
+                  className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-bold tracking-tight ${
+                    activeMoment.accentTone === 'emerald'
+                      ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/90'
+                      : 'bg-saffron-50/90 text-saffron-700 ring-1 ring-saffron-200/90'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      activeMoment.accentTone === 'emerald' ? 'bg-emerald-500' : 'bg-saffron-500'
+                    }`}
+                  />
+                  {activeMoment.headline}
+                </span>
+              </div>
+            )}
+
             {/* Desktop / Tablet Connected Horizontal Timeline */}
             <div
               data-testid="order-timeline-horizontal"
               aria-label="Order delivery progress"
-              className="relative hidden sm:block"
+              className="hidden sm:block"
             >
-              {/* Background & active connecting rail spanning center of step 1 to center of step 5 */}
+              {/* Dedicated Twiggy Moments Visual Row directly above the green progress line */}
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute left-[10%] right-[10%] top-[13px] h-0.5 bg-stone-200"
+                data-testid="twiggy-moments-visual-row"
+                className="mb-3 grid grid-cols-5 gap-2"
               >
-                <div
-                  className="h-full bg-emerald-500 transition-all duration-300"
-                  style={{ width: `${timeline.progressPercent}%` }}
-                />
-              </div>
-
-              <ol className="relative grid grid-cols-5 gap-2">
                 {timeline.stages.map((stage) => {
-                  const isCompleted = stage.state === 'completed'
-                  const isCurrent = stage.state === 'current'
-                  const timeLabel = formatClockTime(stage.timestampIso)
+                  const visualState = getMilestoneVisualState(
+                    stage.status,
+                    stage.state,
+                    animatingStage,
+                  )
+                  const isHighlighted =
+                    stage.state === 'current' ||
+                    (order.status === 'DELIVERED' && stage.status === 'DELIVERED')
 
                   return (
-                    <li
+                    <div
                       key={stage.status}
-                      data-testid={`timeline-stage-${stage.status}`}
-                      data-stage-state={stage.state}
-                      className="flex flex-col items-center text-center"
+                      className="flex flex-col items-center justify-end"
                     >
-                      <span
-                        className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full transition ${
-                          isCompleted
-                            ? 'bg-emerald-600 text-white shadow-sm'
-                            : isCurrent
-                              ? 'bg-saffron-600 text-white ring-4 ring-saffron-100'
-                              : 'border-2 border-stone-300 bg-white text-stone-400'
-                        }`}
-                      >
-                        {isCompleted ? (
-                          <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-                        ) : (
-                          <span
-                            className={`h-2 w-2 rounded-full ${
-                              isCurrent ? 'bg-white' : 'bg-stone-300'
-                            }`}
-                          />
-                        )}
-                      </span>
-                      <span
-                        className={`mt-2 text-xs leading-snug ${
-                          isCurrent
-                            ? 'font-bold text-saffron-700'
-                            : isCompleted
-                              ? 'font-semibold text-stone-800'
-                              : 'font-medium text-stone-400'
-                        }`}
-                      >
-                        {stage.label}
-                      </span>
-                      {timeLabel && (
-                        <span
-                          data-testid={`timeline-time-${stage.status}`}
-                          className="mt-0.5 text-[11px] font-medium tabular-nums text-stone-500"
-                        >
-                          {timeLabel}
-                        </span>
-                      )}
-                    </li>
+                      <TwiggyMomentVisual
+                        stage={stage.status}
+                        visualState={visualState}
+                        isCurrent={isHighlighted}
+                        size="desktop"
+                      />
+                    </div>
                   )
                 })}
-              </ol>
+              </div>
+
+              {/* Background & active connecting rail spanning center of step 1 to center of step 5 */}
+              <div className="relative">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-[10%] right-[10%] top-[13px] h-0.5 bg-stone-200"
+                >
+                  <div
+                    className="h-full bg-emerald-500 transition-all duration-300"
+                    style={{ width: `${timeline.progressPercent}%` }}
+                  />
+                </div>
+
+                <ol className="relative grid grid-cols-5 gap-2">
+                  {timeline.stages.map((stage) => {
+                    const isCompleted = stage.state === 'completed'
+                    const isCurrent = stage.state === 'current'
+                    const timeLabel = formatClockTime(stage.timestampIso)
+
+                    return (
+                      <li
+                        key={stage.status}
+                        data-testid={`timeline-stage-${stage.status}`}
+                        data-stage-state={stage.state}
+                        className="flex flex-col items-center text-center"
+                      >
+                        <span
+                          className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full transition ${
+                            isCompleted
+                              ? 'bg-emerald-600 text-white shadow-sm'
+                              : isCurrent
+                                ? 'bg-saffron-600 text-white ring-4 ring-saffron-100'
+                                : 'border-2 border-stone-300 bg-white text-stone-400'
+                          }`}
+                        >
+                          {isCompleted ? (
+                            <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                          ) : (
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                isCurrent ? 'bg-white' : 'bg-stone-300'
+                              }`}
+                            />
+                          )}
+                        </span>
+                        <span
+                          className={`mt-2 text-xs leading-snug ${
+                            isCurrent
+                              ? 'font-bold text-saffron-700'
+                              : isCompleted
+                                ? 'font-semibold text-stone-800'
+                                : 'font-medium text-stone-400'
+                          }`}
+                        >
+                          {stage.label}
+                        </span>
+                        {timeLabel && (
+                          <span
+                            data-testid={`timeline-time-${stage.status}`}
+                            className="mt-0.5 text-[11px] font-medium tabular-nums text-stone-500"
+                          >
+                            {timeLabel}
+                          </span>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ol>
+              </div>
             </div>
 
             {/* Mobile Connected Vertical Timeline */}
@@ -303,23 +423,30 @@ export function OrderCard({
                 const isCurrent = stage.state === 'current'
                 const isLast = idx === timeline.stages.length - 1
                 const timeLabel = formatClockTime(stage.timestampIso)
+                const visualState = getMilestoneVisualState(
+                  stage.status,
+                  stage.state,
+                  animatingStage,
+                )
+                const isHighlighted =
+                  isCurrent || (order.status === 'DELIVERED' && stage.status === 'DELIVERED')
 
                 return (
                   <li
                     key={stage.status}
                     data-stage-state={stage.state}
-                    className="relative flex items-start gap-3 pb-3 last:pb-0"
+                    className="relative flex items-center gap-3 pb-3 last:pb-0"
                   >
                     {!isLast && (
                       <span
                         aria-hidden="true"
-                        className={`absolute left-[11px] top-6 h-[calc(100%-12px)] w-0.5 ${
+                        className={`absolute left-[11px] top-6 h-full w-0.5 ${
                           isCompleted ? 'bg-emerald-500' : 'bg-stone-200'
                         }`}
                       />
                     )}
                     <span
-                      className={`relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                      className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
                         isCompleted
                           ? 'bg-emerald-600 text-white'
                           : isCurrent
@@ -337,9 +464,15 @@ export function OrderCard({
                         />
                       )}
                     </span>
-                    <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2 pt-0.5">
+                    <TwiggyMomentVisual
+                      stage={stage.status}
+                      visualState={visualState}
+                      isCurrent={isHighlighted}
+                      size="mobile"
+                    />
+                    <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
                       <span
-                        className={`text-xs ${
+                        className={`truncate text-xs ${
                           isCurrent
                             ? 'font-bold text-saffron-700'
                             : isCompleted

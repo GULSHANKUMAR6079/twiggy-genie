@@ -25,3 +25,188 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #a8a29e;
 }
+
+/* Twiggy Moments — GPU-accelerated 600ms milestone entrance animations (transform/opacity only, zero CLS) */
+@keyframes twiggyMomentPlaced {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(0, 8px, 0) scale(0.86);
+  }
+  42% {
+    opacity: 1;
+    transform: translate3d(0, -7px, 0) scale(1.08) rotate(-3deg);
+  }
+  74% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.03) rotate(2.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes twiggyMomentAccepted {
+  0% {
+    opacity: 0.78;
+    transform: scale(0.9) rotate(0deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.06) rotate(-6deg);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.05) rotate(6deg);
+  }
+  82% {
+    opacity: 1;
+    transform: translate3d(0, -1px, 0) scale(1.02) rotate(-2.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes twiggyMomentPreparing {
+  0% {
+    opacity: 0.78;
+    transform: translate3d(0, 6px, 0) scale(0.9);
+  }
+  48% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes twiggyMomentDelivery {
+  0% {
+    opacity: 0.7;
+    transform: translate3d(-16px, 2px, 0) scale(0.92) rotate(-3deg);
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(4px, -2px, 0) scale(1.05) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes twiggyMomentDelivered {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(0, 7px, 0) scale(0.86);
+  }
+  44% {
+    opacity: 1;
+    transform: translate3d(0, -6px, 0) scale(1.09) rotate(4deg);
+  }
+  76% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.03) rotate(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes twiggyMomentSteamBurst {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scaleY(0.8);
+  }
+  35% {
+    opacity: 0.9;
+    transform: translate3d(0, -1px, 0) scaleY(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scaleY(1.12);
+  }
+}
+
+@keyframes twiggyMomentSpeedBurst {
+  0% {
+    opacity: 0;
+    transform: translate3d(-8px, 0, 0);
+  }
+  40% {
+    opacity: 0.85;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(6px, 0, 0);
+  }
+}
+
+@keyframes twiggyMomentCelebrateRing {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.84);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+}
+
+.twiggy-moment-anim-placed {
+  animation: twiggyMomentPlaced 600ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+  will-change: transform, opacity;
+}
+
+.twiggy-moment-anim-accepted {
+  animation: twiggyMomentAccepted 600ms ease-out 1 both;
+  will-change: transform, opacity;
+}
+
+.twiggy-moment-anim-preparing {
+  animation: twiggyMomentPreparing 600ms ease-out 1 both;
+  will-change: transform, opacity;
+}
+
+.twiggy-moment-anim-delivery {
+  animation: twiggyMomentDelivery 600ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+  will-change: transform, opacity;
+}
+
+.twiggy-moment-anim-delivered {
+  animation: twiggyMomentDelivered 600ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+  will-change: transform, opacity;
+}
+
+.twiggy-moment-steam-burst {
+  animation: twiggyMomentSteamBurst 600ms ease-out 1 both;
+}
+
+.twiggy-moment-speed-burst {
+  animation: twiggyMomentSpeedBurst 600ms ease-out 1 both;
+}
+
+.twiggy-moment-celebrate-ring {
+  animation: twiggyMomentCelebrateRing 600ms ease-out 1 both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .twiggy-moment-anim-placed,
+  .twiggy-moment-anim-accepted,
+  .twiggy-moment-anim-preparing,
+  .twiggy-moment-anim-delivery,
+  .twiggy-moment-anim-delivered,
+  .twiggy-moment-steam-burst,
+  .twiggy-moment-speed-burst,
+  .twiggy-moment-celebrate-ring {
+    animation: none !important;
+    transition: none !important;
+    will-change: auto;
+  }
+}
