@@ -14,6 +14,8 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -392,22 +394,75 @@ def get_menu(
     return MenuResponse(restaurant=summary, dishes=out_dishes, total_dishes=len(out_dishes))
 
 
-def _load_or_create_cart(db: Session, user: User) -> Cart:
+def _is_postgresql(db: Session) -> bool:
+    return db.bind is not None and db.bind.dialect.name == "postgresql"
+
+
+def _ensure_cart_row_exists(db: Session, user_id: str) -> None:
+    """Idempotently ensure a Cart row exists for `user_id` without leaking UniqueViolation
+    under concurrent first-time requests and without committing the outer transaction."""
+    values = {
+        "id": new_uuid(),
+        "user_id": user_id,
+        "version": 1,
+        "updated_at": datetime.now(UTC),
+    }
+    dialect = db.bind.dialect.name if db.bind is not None else ""
+    if dialect == "postgresql":
+        db.execute(pg_insert(Cart).values(**values).on_conflict_do_nothing(index_elements=["user_id"]))
+    elif dialect == "sqlite":
+        db.execute(sqlite_insert(Cart).values(**values).on_conflict_do_nothing(index_elements=["user_id"]))
+    else:
+        db.add(Cart(**values))
+    db.flush()
+
+
+def _load_or_create_cart(
+    db: Session,
+    user: User,
+    *,
+    for_update: bool = False,
+    load_item_restaurants: bool = False,
+) -> Cart:
+    """Load (or safely create) the user's cart.
+
+    When `for_update=True` on PostgreSQL, acquires an exclusive `SELECT ... FOR UPDATE`
+    row lock on `carts` FIRST (before reading `cart_items`), then loads the eager graph
+    with `populate_existing=True` in a fresh post-lock READ COMMITTED snapshot. This
+    serializes all per-user cart mutations in one consistent lock order (`carts` ->
+    `cart_items`) without introducing an extra commit inside the lock.
+    """
+    item_load = joinedload(Cart.items).joinedload(CartItem.dish)
+    if load_item_restaurants:
+        item_load = item_load.joinedload(Dish.restaurant)
+
+    if for_update and _is_postgresql(db):
+        cart_id = db.scalar(select(Cart.id).where(Cart.user_id == user.id).with_for_update())
+        if cart_id is None:
+            _ensure_cart_row_exists(db, user.id)
+            cart_id = db.scalar(select(Cart.id).where(Cart.user_id == user.id).with_for_update())
+        assert cart_id is not None
+        stmt = (
+            select(Cart)
+            .options(joinedload(Cart.restaurant), item_load)
+            .where(Cart.id == cart_id)
+            .execution_options(populate_existing=True)
+        )
+        return db.scalars(stmt).unique().one()
+
     stmt = (
         select(Cart)
-        .options(
-            joinedload(Cart.restaurant),
-            joinedload(Cart.items).joinedload(CartItem.dish),
-        )
+        .options(joinedload(Cart.restaurant), item_load)
         .where(Cart.user_id == user.id)
     )
+    if for_update:
+        stmt = stmt.execution_options(populate_existing=True)
     cart = db.scalars(stmt).unique().first()
     if cart is None:
-        cart = Cart(user_id=user.id, version=1)
-        db.add(cart)
-        db.flush()
-        db.commit()
-        cart = db.scalars(stmt).unique().one()
+        _ensure_cart_row_exists(db, user.id)
+        if not for_update:
+            db.commit()
+        cart = db.scalars(stmt.execution_options(populate_existing=True)).unique().one()
     return cart
 
 
@@ -524,7 +579,7 @@ def add_to_cart(
         )
         raise
 
-    cart = _load_or_create_cart(db, user)
+    cart = _load_or_create_cart(db, user, for_update=True)
     if replace_cart and cart.items:
         db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
         set_committed_value(cart, "items", [])
@@ -579,21 +634,36 @@ def update_cart_item(db: Session, user: User, item_id: str, quantity: int) -> Ca
     if quantity < 0 or quantity > 50:
         raise AppError(code="INVALID_QUANTITY", message="Quantity must be between 0 and 50.", status_code=422)
 
-    item = db.scalars(
-        select(CartItem)
-        .options(
-            joinedload(CartItem.cart).joinedload(Cart.restaurant),
-            joinedload(CartItem.cart).joinedload(Cart.items).joinedload(CartItem.dish),
-            joinedload(CartItem.dish).joinedload(Dish.restaurant),
-        )
-        .where(CartItem.id == item_id)
-    ).unique().first()
-    if item is None:
-        raise NotFoundError(code="CART_ITEM_NOT_FOUND", message=f"Cart item '{item_id}' not found.")
-    if item.cart.user_id != user.id:
-        raise ForbiddenError(code="CART_OWNERSHIP_VIOLATION", message="You cannot modify another user's cart.")
+    if _is_postgresql(db):
+        # Acquire per-user cart row lock FIRST so lock order is strictly `carts -> cart_items`
+        # across every cart mutation, preventing deadlocks and stale snapshots.
+        cart = _load_or_create_cart(db, user, for_update=True, load_item_restaurants=True)
+        item = next((i for i in cart.items if i.id == item_id), None)
+        if item is None:
+            owner_id = db.scalar(
+                select(Cart.user_id)
+                .join(CartItem, CartItem.cart_id == Cart.id)
+                .where(CartItem.id == item_id)
+            )
+            if owner_id is not None and owner_id != user.id:
+                raise ForbiddenError(code="CART_OWNERSHIP_VIOLATION", message="You cannot modify another user's cart.")
+            raise NotFoundError(code="CART_ITEM_NOT_FOUND", message=f"Cart item '{item_id}' not found.")
+    else:
+        item = db.scalars(
+            select(CartItem)
+            .options(
+                joinedload(CartItem.cart).joinedload(Cart.restaurant),
+                joinedload(CartItem.cart).joinedload(Cart.items).joinedload(CartItem.dish),
+                joinedload(CartItem.dish).joinedload(Dish.restaurant),
+            )
+            .where(CartItem.id == item_id)
+        ).unique().first()
+        if item is None:
+            raise NotFoundError(code="CART_ITEM_NOT_FOUND", message=f"Cart item '{item_id}' not found.")
+        if item.cart.user_id != user.id:
+            raise ForbiddenError(code="CART_OWNERSHIP_VIOLATION", message="You cannot modify another user's cart.")
+        cart = item.cart
 
-    cart = item.cart
     if quantity == 0:
         cart.items.remove(item)
         if not cart.items:
@@ -627,7 +697,7 @@ def set_cart_dish_quantity(
         return add_to_cart(db, user, dish_id=dish_id, quantity=quantity, replace_cart=True)
 
     dish_id_norm = dish_id.strip().upper()
-    cart = _load_or_create_cart(db, user)
+    cart = _load_or_create_cart(db, user, for_update=True)
     if replace_cart and quantity == 0:
         if cart.items:
             db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
@@ -675,7 +745,7 @@ def remove_cart_item(db: Session, user: User, item_id: str) -> CartOut:
 
 
 def clear_cart(db: Session, user: User) -> CartOut:
-    cart = _load_or_create_cart(db, user)
+    cart = _load_or_create_cart(db, user, for_update=True)
     if cart.items:
         db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
         set_committed_value(cart, "items", [])
@@ -839,7 +909,7 @@ def place_order(
             status_code=422,
         )
 
-    cart = _load_or_create_cart(db, user)
+    cart = _load_or_create_cart(db, user, for_update=True)
     if not cart.items or cart.restaurant is None:
         raise ConflictError(
             code="CART_MODIFIED_AFTER_PREVIEW",

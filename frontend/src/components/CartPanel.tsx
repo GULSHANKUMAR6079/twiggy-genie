@@ -7,6 +7,7 @@ import { OrderPreviewCard } from './OrderPreviewCard'
 
 interface Props {
   cart: Cart | null
+  syncing?: boolean
   activePreview: OrderPreview | null
   placedByConfirmation?: Record<string, string>
   placedOrderNumberByConfirmation?: Record<string, string>
@@ -22,6 +23,7 @@ interface Props {
 
 export function CartPanel({
   cart,
+  syncing = false,
   activePreview,
   placedByConfirmation = {},
   placedOrderNumberByConfirmation = {},
@@ -34,19 +36,28 @@ export function CartPanel({
   onDiscoverRestaurants,
   onClose,
 }: Props) {
-  const [busy, setBusy] = useState(false)
+  const [previewBusy, setPreviewBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const isPage = variant === 'page'
 
-  const handleAction = async (fn: () => Promise<void>) => {
+  const handleImmediateAction = async (fn: () => Promise<void>) => {
     setError(null)
-    setBusy(true)
     try {
       await fn()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cart action failed')
+    }
+  }
+
+  const handlePreviewAction = async () => {
+    setError(null)
+    setPreviewBusy(true)
+    try {
+      await onPreviewOrder()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not preview order')
     } finally {
-      setBusy(false)
+      setPreviewBusy(false)
     }
   }
 
@@ -99,8 +110,8 @@ export function CartPanel({
             <button
               type="button"
               data-testid="clear-cart-button"
-              disabled={busy}
-              onClick={() => handleAction(onClearCart)}
+              disabled={previewBusy}
+              onClick={() => handleImmediateAction(onClearCart)}
               className={
                 isPage
                   ? 'rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50'
@@ -189,7 +200,7 @@ export function CartPanel({
 
             <div className="divide-y divide-stone-100">
               {cart.items.map((item) => (
-                <div key={item.id} className="py-2.5">
+                <div key={item.dish_id} data-testid={`cart-item-${item.dish_id}`} className="py-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2">
                       <div className="mt-1">
@@ -206,18 +217,25 @@ export function CartPanel({
                     <div className="inline-flex items-center rounded-lg border border-stone-200 bg-white">
                       <button
                         type="button"
-                        disabled={busy}
-                        onClick={() => handleAction(() => onUpdateQty(item.id, item.quantity - 1))}
+                        data-testid={`cart-item-dec-${item.dish_id}`}
+                        disabled={previewBusy}
+                        onClick={() => handleImmediateAction(() => onUpdateQty(item.id, item.quantity - 1))}
                         className="px-2 py-1 text-stone-600 hover:bg-stone-50"
                         aria-label="Decrease quantity"
                       >
                         <Minus className="h-3 w-3" />
                       </button>
-                      <span className="min-w-[24px] text-center text-xs font-bold">{item.quantity}</span>
+                      <span
+                        data-testid={`cart-item-qty-${item.dish_id}`}
+                        className="min-w-[24px] text-center text-xs font-bold tabular-nums"
+                      >
+                        {item.quantity}
+                      </span>
                       <button
                         type="button"
-                        disabled={busy}
-                        onClick={() => handleAction(() => onUpdateQty(item.id, item.quantity + 1))}
+                        data-testid={`cart-item-inc-${item.dish_id}`}
+                        disabled={previewBusy}
+                        onClick={() => handleImmediateAction(() => onUpdateQty(item.id, item.quantity + 1))}
                         className="px-2 py-1 text-stone-600 hover:bg-stone-50"
                         aria-label="Increase quantity"
                       >
@@ -226,8 +244,9 @@ export function CartPanel({
                     </div>
                     <button
                       type="button"
-                      disabled={busy}
-                      onClick={() => handleAction(() => onUpdateQty(item.id, 0))}
+                      data-testid={`cart-item-remove-${item.dish_id}`}
+                      disabled={previewBusy}
+                      onClick={() => handleImmediateAction(() => onUpdateQty(item.id, 0))}
                       className="text-stone-400 hover:text-rose-600"
                       aria-label="Remove item"
                     >
@@ -261,7 +280,7 @@ export function CartPanel({
                 <span>Delivery</span>
                 <span>{Number(cart.delivery_fee) === 0 ? 'Free' : formatRupees(cart.delivery_fee)}</span>
               </div>
-              <div className="flex justify-between pt-1 text-sm font-extrabold text-stone-900">
+              <div data-testid="cart-total-row" className="flex justify-between pt-1 text-sm font-extrabold text-stone-900">
                 <span>Total</span>
                 <span>{formatRupees(cart.total_amount)}</span>
               </div>
@@ -295,11 +314,12 @@ export function CartPanel({
             })() : (
               <button
                 type="button"
-                disabled={busy || !cart.restaurant_is_open}
-                onClick={() => handleAction(onPreviewOrder)}
+                data-testid="preview-checkout-button"
+                disabled={previewBusy || syncing || !cart.restaurant_is_open}
+                onClick={handlePreviewAction}
                 className="w-full rounded-xl bg-stone-900 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-stone-800 disabled:opacity-50"
               >
-                {busy ? 'Validating cart…' : 'Preview & Confirm Checkout'}
+                {previewBusy ? 'Validating cart…' : syncing ? 'Syncing cart…' : 'Preview & Confirm Checkout'}
               </button>
             )}
             </div>

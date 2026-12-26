@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, streamChatMessage } from './api'
+import {
+  canOptimisticallyAddDish,
+  CartMutationCoordinator,
+  createSnapshotFromCartItem,
+  createSnapshotFromDish,
+  normalizeDishId,
+  OPTIMISTIC_ITEM_PREFIX,
+  type OptimisticDishSnapshot,
+} from './cartOptimistic'
 import { getInitialCartOpen } from './cartUi'
 import {
   DesktopSidebar,
@@ -25,6 +34,8 @@ import type {
   Cart,
   ChatMessage,
   ConversationSummary,
+  Dish,
+  MenuResponse,
   Order,
   OrderPreview,
   ToolTrace,
@@ -47,6 +58,7 @@ export function App() {
   )
 
   const [cart, setCart] = useState<Cart | null>(null)
+  const [isCartSyncing, setIsCartSyncing] = useState(false)
   const [orders, setOrders] = useState<Order[]>([])
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
   const [activeConvId, setActiveConvId] = useState<string | null>(null)
@@ -56,6 +68,40 @@ export function App() {
   const [placedOrderNumberByConfirmation, setPlacedOrderNumberByConfirmation] = useState<Record<string, string>>({})
   const [invalidatedByConfirmation, setInvalidatedByConfirmation] = useState<Record<string, string>>({})
   const inFlightConfirmationsRef = useRef<Set<string>>(new Set())
+  const tokenRef = useRef<string | null>(token)
+  tokenRef.current = token
+
+  const cartCoordinatorRef = useRef<CartMutationCoordinator | null>(null)
+  if (!cartCoordinatorRef.current) {
+    cartCoordinatorRef.current = new CartMutationCoordinator(
+      {
+        addCartItem: (dishId, quantity) => {
+          const tok = tokenRef.current
+          if (!tok) return Promise.reject(new Error('Not authenticated'))
+          return api.addCartItem(tok, dishId, quantity)
+        },
+        updateCartItem: (itemId, quantity) => {
+          const tok = tokenRef.current
+          if (!tok) return Promise.reject(new Error('Not authenticated'))
+          return api.updateCartItem(tok, itemId, quantity)
+        },
+        deleteCartItem: (itemId) => {
+          const tok = tokenRef.current
+          if (!tok) return Promise.reject(new Error('Not authenticated'))
+          return api.deleteCartItem(tok, itemId)
+        },
+        clearCart: () => {
+          const tok = tokenRef.current
+          if (!tok) return Promise.reject(new Error('Not authenticated'))
+          return api.clearCart(tok)
+        },
+      },
+      (displayCart, pending) => {
+        setCart(displayCart)
+        setIsCartSyncing(pending)
+      },
+    )
+  }
 
   // Live streaming state
   const [isStreaming, setIsStreaming] = useState(false)
@@ -65,9 +111,9 @@ export function App() {
   const [streamError, setStreamError] = useState<string | null>(null)
   const streamAbortRef = useRef<AbortController | null>(null)
 
-  const refreshCart = useCallback(async (tok: string) => {
+  const refreshCart = useCallback(async (tok: string, opts: { force?: boolean } = {}) => {
     const c = await api.getCart(tok)
-    setCart(c)
+    cartCoordinatorRef.current?.syncFromServer(c, opts)
   }, [])
 
   const refreshOrders = useCallback(async (tok: string) => {
@@ -95,10 +141,11 @@ export function App() {
       try {
         const me = knownUser || (await api.getMe(tok))
         setUser(me)
+        tokenRef.current = tok
         setToken(tok)
         sessionStorage.setItem(TOKEN_STORAGE_KEY, tok)
         const [, , convs] = await Promise.all([
-          refreshCart(tok),
+          refreshCart(tok, { force: true }),
           refreshOrders(tok),
           refreshConversations(tok),
         ])
@@ -184,9 +231,10 @@ export function App() {
       await api.logout(token).catch(() => {})
     }
     sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+    tokenRef.current = null
     setToken(null)
     setUser(null)
-    setCart(null)
+    cartCoordinatorRef.current?.reset()
     setOrders([])
     setConversations([])
     setMessages([])
@@ -269,7 +317,7 @@ export function App() {
             setLiveTraces((prev) => prev.map((t) => (t.step_id === trace.step_id ? trace : t)))
           },
           onCartUpdate: (c) => {
-            setCart(c)
+            cartCoordinatorRef.current?.syncFromServer(c)
             setActivePreview((prev) => (prev && prev.cart_version === c.version ? prev : null))
           },
           onPreview: (p) => {
@@ -297,7 +345,7 @@ export function App() {
             setActivePreview(null)
             setLivePreview(null)
             void refreshOrders(token)
-            void refreshCart(token)
+            void refreshCart(token, { force: true })
           },
           onToken: (delta) => {
             setStreamingText((prev) => prev + delta)
@@ -343,7 +391,7 @@ export function App() {
       }
       setInvalidatedByConfirmation(next.invalidated)
       setActivePreview(null)
-      await Promise.all([refreshCart(token), refreshOrders(token)])
+      await Promise.all([refreshCart(token, { force: true }), refreshOrders(token)])
     } catch (err) {
       const errCode = err instanceof ApiError ? err.code : undefined
       const errMsg = err instanceof Error ? err.message : 'Could not place order'
@@ -376,21 +424,67 @@ export function App() {
     }
   }
 
-  const handleUpdateCartQty = async (itemId: string, qty: number) => {
-    if (!token) return
-    const c =
-      qty <= 0
-        ? await api.deleteCartItem(token, itemId)
-        : await api.updateCartItem(token, itemId, qty)
-    setCart(c)
+  const handleAddDishFromMenu = async (
+    dish: Dish,
+    restaurant: MenuResponse['restaurant'],
+  ) => {
+    const coord = cartCoordinatorRef.current
+    if (!token || !coord) return
+    const current = coord.getDisplayCart()
+    if (!canOptimisticallyAddDish(current, dish, restaurant.is_open)) {
+      const updated = await coord.addDishDirect(dish.id, 1)
+      setActivePreview((prev) => (prev && prev.cart_version === updated.version ? prev : null))
+      return
+    }
     setActivePreview(null)
+    const snapshot = createSnapshotFromDish(dish, restaurant)
+    await coord.setDishQuantity(snapshot, 1)
+  }
+
+  const handleUpdateCartQty = async (
+    itemId: string,
+    qty: number,
+    dish?: Dish,
+    restaurant?: MenuResponse['restaurant'],
+  ) => {
+    const coord = cartCoordinatorRef.current
+    if (!token || !coord) return
+    const current = coord.getDisplayCart()
+    let snapshot: OptimisticDishSnapshot | null = null
+    if (dish && restaurant) {
+      snapshot = createSnapshotFromDish(dish, restaurant)
+    } else if (current) {
+      const found =
+        current.items.find((i) => i.id === itemId) ??
+        (itemId.startsWith(OPTIMISTIC_ITEM_PREFIX)
+          ? current.items.find(
+              (i) =>
+                normalizeDishId(i.dish_id) ===
+                normalizeDishId(itemId.slice(OPTIMISTIC_ITEM_PREFIX.length)),
+            )
+          : undefined)
+      if (found) {
+        snapshot = createSnapshotFromCartItem(current, found)
+      }
+    }
+    if (!snapshot) {
+      const c =
+        qty <= 0
+          ? await api.deleteCartItem(token, itemId)
+          : await api.updateCartItem(token, itemId, qty)
+      coord.syncFromServer(c)
+      setActivePreview(null)
+      return
+    }
+    setActivePreview(null)
+    await coord.setDishQuantity(snapshot, qty)
   }
 
   const handleClearCart = async () => {
-    if (!token) return
-    const c = await api.clearCart(token)
-    setCart(c)
+    const coord = cartCoordinatorRef.current
+    if (!token || !coord) return
     setActivePreview(null)
+    await coord.clearCart()
   }
 
   const handlePreviewOrder = async () => {
@@ -492,11 +586,7 @@ export function App() {
               token={token}
               user={user}
               cart={cart}
-              onAddDish={async (dishId) => {
-                const updated = await api.addCartItem(token, dishId, 1)
-                setCart(updated)
-                setActivePreview(null)
-              }}
+              onAddDish={handleAddDishFromMenu}
               onUpdateCartQty={handleUpdateCartQty}
               onOpenCart={() => setIsCartOpen(true)}
             />
@@ -505,6 +595,7 @@ export function App() {
             <CartPanel
               variant="page"
               cart={cart}
+              syncing={isCartSyncing}
               activePreview={activePreview}
               placedByConfirmation={placedByConfirmation}
               placedOrderNumberByConfirmation={placedOrderNumberByConfirmation}
@@ -542,8 +633,10 @@ export function App() {
         <div className="hidden w-80 shrink-0 xl:block">
           <CartPanel
             cart={cart}
+            syncing={isCartSyncing}
             activePreview={activePreview}
             placedByConfirmation={placedByConfirmation}
+            placedOrderNumberByConfirmation={placedOrderNumberByConfirmation}
             invalidatedByConfirmation={invalidatedByConfirmation}
             onUpdateQty={handleUpdateCartQty}
             onClearCart={handleClearCart}
@@ -568,6 +661,7 @@ export function App() {
           >
             <CartPanel
               cart={cart}
+              syncing={isCartSyncing}
               activePreview={activePreview}
               placedByConfirmation={placedByConfirmation}
               placedOrderNumberByConfirmation={placedOrderNumberByConfirmation}

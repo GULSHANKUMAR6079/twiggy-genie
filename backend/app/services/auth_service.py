@@ -29,11 +29,22 @@ from app.schemas.auth import (
 
 logger = get_logger("auth")
 
+# Avoid writing `auth_tokens.last_used_at` on every rapid-fire request (e.g. cart clicks),
+# saving 1 UPDATE + 1 COMMIT round trip per request on remote PostgreSQL while still
+# recording first-use immediately and keeping activity timestamps fresh within 60 seconds.
+TOKEN_LAST_USED_UPDATE_INTERVAL_SECONDS = 60
+
 
 def _ensure_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
+
+
+def _should_refresh_last_used(token_row: AuthToken, now: datetime) -> bool:
+    if token_row.last_used_at is None:
+        return True
+    return (now - _ensure_utc(token_row.last_used_at)).total_seconds() >= TOKEN_LAST_USED_UPDATE_INTERVAL_SECONDS
 
 
 def _default_coords(city: str) -> tuple[float, float]:
@@ -228,10 +239,11 @@ def authenticate_bearer_token(db: Session, raw_token: str | None) -> User:
     if token_row.user is None:
         raise NotFoundError(code="USER_NOT_FOUND", message="Authenticated user no longer exists.")
 
-    token_row.last_used_at = now
-    db.commit()
-    if db.expire_on_commit:
-        return load_user_full(db, token_row.user_id)
+    if _should_refresh_last_used(token_row, now):
+        token_row.last_used_at = now
+        db.commit()
+        if db.expire_on_commit:
+            return load_user_full(db, token_row.user_id)
     return token_row.user
 
 
@@ -267,8 +279,9 @@ def authenticate_bearer_token_user_id(db: Session, raw_token: str | None) -> str
         raise NotFoundError(code="USER_NOT_FOUND", message="Authenticated user no longer exists.")
 
     uid = token_row.user_id
-    token_row.last_used_at = now
-    db.commit()
+    if _should_refresh_last_used(token_row, now):
+        token_row.last_used_at = now
+        db.commit()
     return uid
 
 

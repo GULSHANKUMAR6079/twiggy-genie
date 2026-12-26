@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { ChevronRight, Clock, Minus, Plus, Search, ShieldAlert, ShoppingBag, Star, X } from 'lucide-react'
 import { api, ApiError } from '../api'
+import { canOptimisticallyAddDish } from '../cartOptimistic'
 import { findCartItemForDish, getMenuStickyCartSummary } from '../cartUi'
 import type { Cart, Dish, MenuResponse, RestaurantSummary, UserProfile } from '../types'
 import { formatRupees, JainBadge, SpiceIndicator, VegIndicator } from './DietBadge'
@@ -12,8 +13,13 @@ interface Props {
   token: string
   user: UserProfile
   cart: Cart | null
-  onAddDish: (dishId: string) => Promise<void>
-  onUpdateCartQty: (itemId: string, qty: number) => Promise<void>
+  onAddDish: (dish: Dish, restaurant: MenuResponse['restaurant']) => Promise<void>
+  onUpdateCartQty: (
+    itemId: string,
+    qty: number,
+    dish?: Dish,
+    restaurant?: MenuResponse['restaurant'],
+  ) => Promise<void>
   onOpenCart: () => void
 }
 
@@ -291,35 +297,50 @@ export function DiscoverView({ token, user, cart, onAddDish, onUpdateCartQty, on
   }
 
   const handleAdd = async (dish: Dish) => {
+    if (!selectedMenu) return
     setActionMsg(null)
-    await withDishBusy(dish.id, async () => {
+    const optimisticAllowed = canOptimisticallyAddDish(cart, dish, selectedMenu.restaurant.is_open)
+    const run = async () => {
       try {
-        await onAddDish(dish.id)
-        setActionMsg({ type: 'ok', text: `Added ${dish.name} to your cart.` })
+        await onAddDish(dish, selectedMenu.restaurant)
       } catch (err) {
         setActionMsg({
           type: 'err',
-          text: err instanceof ApiError ? `[${err.code}] ${err.message}` : 'Could not add dish.',
+          text:
+            err instanceof ApiError
+              ? `[${err.code}] ${err.message}`
+              : err instanceof Error
+                ? err.message
+                : 'Could not add dish.',
         })
       }
-    })
+    }
+
+    if (optimisticAllowed) {
+      // Optimistic add updates UI immediately without disabling subsequent +/- stepper clicks
+      await run()
+    } else {
+      // Guardrail-blocked or cross-restaurant dish: keep direct busy guard against double-submit spam
+      await withDishBusy(dish.id, run)
+    }
   }
 
   const handleUpdateQty = async (dish: Dish, itemId: string, nextQty: number) => {
+    if (!selectedMenu) return
     setActionMsg(null)
-    await withDishBusy(dish.id, async () => {
-      try {
-        await onUpdateCartQty(itemId, nextQty)
-        if (nextQty <= 0) {
-          setActionMsg({ type: 'ok', text: `Removed ${dish.name} from your cart.` })
-        }
-      } catch (err) {
-        setActionMsg({
-          type: 'err',
-          text: err instanceof ApiError ? `[${err.code}] ${err.message}` : 'Could not update cart quantity.',
-        })
-      }
-    })
+    try {
+      await onUpdateCartQty(itemId, nextQty, dish, selectedMenu.restaurant)
+    } catch (err) {
+      setActionMsg({
+        type: 'err',
+        text:
+          err instanceof ApiError
+            ? `[${err.code}] ${err.message}`
+            : err instanceof Error
+              ? err.message
+              : 'Could not update cart quantity.',
+      })
+    }
   }
 
   return (

@@ -27,14 +27,32 @@ from unittest.mock import patch
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, delete, event, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
-from app.core.errors import AppError, ConflictError, ForbiddenError, PolicyViolationError
+from app.core.errors import (
+    AppError,
+    AuthError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    PolicyViolationError,
+)
+from app.core.security import hash_token
 from app.db.session import normalize_database_url
-from app.models.entities import Dish, Order, OrderConfirmation, OrderItem, Restaurant, User, new_uuid
+from app.models.entities import (
+    AuthToken,
+    Cart,
+    Dish,
+    Order,
+    OrderConfirmation,
+    OrderItem,
+    Restaurant,
+    User,
+    new_uuid,
+)
 from app.schemas.auth import DietLiteral, EvalTokenRequest
 from app.services import auth_service, commerce_service
 from app.services.lifecycle import InvalidTransition, OrderStatus, assert_transition
@@ -621,3 +639,278 @@ def test_pg_single_index_genuine_collision_retry_exhaustion_and_error_classifica
         assert dup_cnt["n"] == 1
         assert exc_dup.value.status_code == 409
         assert exc_dup.value.code == "DUPLICATE_ORDER_PREVENTED"
+
+
+def test_pg_auth_token_throttling_revocation_and_expiration(pg_session_factory):
+    """Verify on live PostgreSQL 16:
+    - First-use authentication writes `last_used_at`.
+    - Subsequent REST and MCP authentications within 60s skip redundant UPDATE/COMMIT.
+    - Past 60s, `last_used_at` refreshes cleanly.
+    - Revoked and expired tokens are rejected immediately even inside the 60s throttle window.
+    """
+    SessionFactory, engine = pg_session_factory
+
+    def _capture(fn):
+        sqls: list[str] = []
+        commits = [0]
+
+        def _before(conn, cursor, statement, parameters, context, executemany):
+            sqls.append(" ".join(statement.strip().split()))
+
+        def _commit(conn):
+            commits[0] += 1
+
+        event.listen(engine, "before_cursor_execute", _before)
+        event.listen(engine, "commit", _commit)
+        try:
+            res = fn()
+        finally:
+            event.remove(engine, "before_cursor_execute", _before)
+            event.remove(engine, "commit", _commit)
+        return sqls, commits[0], res
+
+    with SessionFactory() as db:
+        tok = auth_service.create_eval_user_and_token(
+            db, EvalTokenRequest(diet="veg", allergens=[], city="Bengaluru", budget=Decimal("1000"))
+        )
+        row0 = db.scalar(select(AuthToken).where(AuthToken.token_hash == hash_token(tok)))
+        assert row0 is not None and row0.last_used_at is None
+
+        # 1. First use writes last_used_at
+        sqls_1, commits_1, user_1 = _capture(lambda: auth_service.authenticate_bearer_token(db, tok))
+        assert len([s for s in sqls_1 if s.upper().startswith("UPDATE AUTH_TOKENS")]) == 1
+        assert commits_1 == 1
+        row1 = db.scalar(select(AuthToken).where(AuthToken.token_hash == hash_token(tok)))
+        assert row1 is not None and row1.last_used_at is not None
+
+        # 2. Repeat auth inside 60s window skips redundant UPDATE and COMMIT (REST + MCP)
+        sqls_2, commits_2, _ = _capture(lambda: auth_service.authenticate_bearer_token(db, tok))
+        assert len([s for s in sqls_2 if s.upper().startswith("UPDATE AUTH_TOKENS")]) == 0
+        assert commits_2 == 0
+
+        sqls_mcp, commits_mcp, uid_mcp = _capture(lambda: auth_service.authenticate_bearer_token_user_id(db, tok))
+        assert uid_mcp == user_1.id
+        assert len([s for s in sqls_mcp if s.upper().startswith("UPDATE AUTH_TOKENS")]) == 0
+        assert commits_mcp == 0
+
+        # 3. Past 60s -> refreshes last_used_at
+        row1.last_used_at = datetime.now(UTC) - timedelta(
+            seconds=auth_service.TOKEN_LAST_USED_UPDATE_INTERVAL_SECONDS + 5
+        )
+        db.commit()
+        sqls_3, commits_3, _ = _capture(lambda: auth_service.authenticate_bearer_token(db, tok))
+        assert len([s for s in sqls_3 if s.upper().startswith("UPDATE AUTH_TOKENS")]) == 1
+        assert commits_3 == 1
+
+        # 4. Revoked token rejected immediately inside 60s throttle interval (REST + MCP)
+        auth_service.revoke_bearer_token(db, tok)
+        with pytest.raises(AuthError) as exc_rev_rest:
+            auth_service.authenticate_bearer_token(db, tok)
+        assert exc_rev_rest.value.code == "TOKEN_REVOKED"
+        with pytest.raises(AuthError) as exc_rev_mcp:
+            auth_service.authenticate_bearer_token_user_id(db, tok)
+        assert exc_rev_mcp.value.code == "TOKEN_REVOKED"
+
+        # 5. Expired token rejected immediately inside 60s throttle interval (REST + MCP)
+        tok_exp = auth_service.create_eval_user_and_token(
+            db, EvalTokenRequest(diet="veg", allergens=[], city="Bengaluru", budget=Decimal("1000"))
+        )
+        auth_service.authenticate_bearer_token(db, tok_exp)
+        exp_row = db.scalar(select(AuthToken).where(AuthToken.token_hash == hash_token(tok_exp)))
+        assert exp_row is not None
+        exp_row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        db.commit()
+
+        with pytest.raises(AuthError) as exc_exp_rest:
+            auth_service.authenticate_bearer_token(db, tok_exp)
+        assert exc_exp_rest.value.code == "TOKEN_EXPIRED"
+        with pytest.raises(AuthError) as exc_exp_mcp:
+            auth_service.authenticate_bearer_token_user_id(db, tok_exp)
+        assert exc_exp_mcp.value.code == "TOKEN_EXPIRED"
+
+
+def test_pg_concurrent_cart_mutations_serialized_no_lost_updates_or_deadlocks(pg_session_factory):
+    """Verify per-user `SELECT ... FOR UPDATE` cart serialization on live PostgreSQL 16:
+    1. Six simultaneous +1 additions onto qty=1 yield exact qty=7 and 6 distinct monotonic versions.
+    2. Two simultaneous empty-cart inserts of the same dish yield exact qty=2 with zero UniqueViolation.
+    3. Concurrent distinct-dish additions preserve both dishes with distinct versions and coherent snapshot.
+    4. Concurrent PATCH and ADD produce distinct versions and coherent highest-version snapshot.
+    5. Concurrent clear_cart and update_cart_item never deadlock and converge to deterministic empty cart.
+    6. Concurrent first-time cart creation for a user with no carts row succeeds without UniqueViolation.
+    """
+    SessionFactory, _ = pg_session_factory
+
+    # 1. Six simultaneous +1 operations onto qty=1 -> qty=7
+    with SessionFactory() as db:
+        u1 = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("5000"))
+        commerce_service.add_to_cart(db, u1, dish_id="D0001", quantity=1)
+        uid1 = u1.id
+
+    b1 = threading.Barrier(6)
+
+    def _inc_worker(_: int) -> tuple[int, int]:
+        with SessionFactory() as tdb:
+            u = auth_service.load_user_full(tdb, uid1)
+            b1.wait(timeout=10.0)
+            c = commerce_service.add_to_cart(tdb, u, dish_id="D0001", quantity=1)
+            return c.version, c.items[0].quantity
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        res1 = list(pool.map(_inc_worker, range(6)))
+
+    versions1 = [v for v, _ in res1]
+    assert len(set(versions1)) == 6, f"Version collision detected: {versions1}"
+    assert sorted(q for _, q in res1) == [2, 3, 4, 5, 6, 7]
+    with SessionFactory() as db:
+        final1 = commerce_service.get_cart(db, auth_service.load_user_full(db, uid1))
+        assert len(final1.items) == 1
+        assert final1.items[0].quantity == 7
+        assert final1.version == max(versions1)
+
+    # 2. Two simultaneous inserts of same dish into an empty cart -> qty=2, no UniqueViolation
+    with SessionFactory() as db:
+        u2 = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("5000"))
+        uid2 = u2.id
+
+    b2 = threading.Barrier(2)
+
+    def _empty_add_worker(_: int) -> tuple[int, int]:
+        with SessionFactory() as tdb:
+            u = auth_service.load_user_full(tdb, uid2)
+            b2.wait(timeout=10.0)
+            c = commerce_service.add_to_cart(tdb, u, dish_id="D0001", quantity=1)
+            return c.version, c.items[0].quantity
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        res2 = list(pool.map(_empty_add_worker, range(2)))
+
+    assert len({v for v, _ in res2}) == 2
+    assert sorted(q for _, q in res2) == [1, 2]
+    with SessionFactory() as db:
+        final2 = commerce_service.get_cart(db, auth_service.load_user_full(db, uid2))
+        assert len(final2.items) == 1
+        assert final2.items[0].quantity == 2
+
+    # 3. Concurrent distinct-dish additions (D0001 + D0005): both survive, coherent snapshots & versions
+    with SessionFactory() as db:
+        u3 = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("5000"))
+        uid3 = u3.id
+
+    b3 = threading.Barrier(2)
+
+    def _distinct_worker(dish_id: str) -> tuple[int, list[str]]:
+        with SessionFactory() as tdb:
+            u = auth_service.load_user_full(tdb, uid3)
+            b3.wait(timeout=10.0)
+            c = commerce_service.add_to_cart(tdb, u, dish_id=dish_id, quantity=1)
+            return c.version, sorted(i.dish_id for i in c.items)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        res3 = list(pool.map(_distinct_worker, ["D0001", "D0005"]))
+
+    assert len({v for v, _ in res3}) == 2, f"Version collision: {res3}"
+    highest3 = max(res3, key=lambda x: x[0])
+    assert highest3[1] == ["D0001", "D0005"], f"Stale snapshot on highest version: {res3}"
+    with SessionFactory() as db:
+        final3 = commerce_service.get_cart(db, auth_service.load_user_full(db, uid3))
+        assert sorted(i.dish_id for i in final3.items) == ["D0001", "D0005"]
+
+    # 4. Concurrent PATCH (D0001 -> qty=3) + ADD (D0005 -> qty=1): no version collision or stale snapshot
+    with SessionFactory() as db:
+        u4 = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("5000"))
+        c4 = commerce_service.add_to_cart(db, u4, dish_id="D0001", quantity=1)
+        uid4, item4_id = u4.id, c4.items[0].id
+
+    b4 = threading.Barrier(2)
+
+    def _mixed_worker(kind: str) -> tuple[int, dict[str, int]]:
+        with SessionFactory() as tdb:
+            u = auth_service.load_user_full(tdb, uid4)
+            b4.wait(timeout=10.0)
+            if kind == "patch":
+                c = commerce_service.update_cart_item(tdb, u, item4_id, quantity=3)
+            else:
+                c = commerce_service.add_to_cart(tdb, u, dish_id="D0005", quantity=1)
+            return c.version, {i.dish_id: i.quantity for i in c.items}
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        res4 = list(pool.map(_mixed_worker, ["patch", "add"]))
+
+    assert len({v for v, _ in res4}) == 2, f"Version collision: {res4}"
+    highest4 = max(res4, key=lambda x: x[0])
+    assert highest4[1] == {"D0001": 3, "D0005": 1}, f"Stale snapshot: {res4}"
+    with SessionFactory() as db:
+        final4 = commerce_service.get_cart(db, auth_service.load_user_full(db, uid4))
+        assert {i.dish_id: i.quantity for i in final4.items} == {"D0001": 3, "D0005": 1}
+
+    # 5. Concurrent clear_cart + update_cart_item: zero deadlock, deterministic empty cart
+    for _trial in range(3):
+        with SessionFactory() as db:
+            u5 = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("5000"))
+            c5 = commerce_service.add_to_cart(db, u5, dish_id="D0001", quantity=2)
+            uid5, item5_id = u5.id, c5.items[0].id
+
+        b5 = threading.Barrier(2)
+
+        def _clear_patch_worker(
+            kind: str,
+            _uid: str = uid5,
+            _barrier: threading.Barrier = b5,
+            _item_id: str = item5_id,
+        ) -> dict:
+            with SessionFactory() as tdb:
+                u = auth_service.load_user_full(tdb, _uid)
+                _barrier.wait(timeout=10.0)
+                try:
+                    if kind == "clear":
+                        c = commerce_service.clear_cart(tdb, u)
+                    else:
+                        c = commerce_service.update_cart_item(tdb, u, _item_id, quantity=4)
+                    return {"ok": True, "kind": kind, "version": c.version, "item_count": c.item_count}
+                except NotFoundError as exc:
+                    return {"ok": False, "kind": kind, "code": exc.code}
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            res5 = list(pool.map(_clear_patch_worker, ["clear", "patch"]))
+
+        clear_res = next(r for r in res5 if r["kind"] == "clear")
+        patch_res = next(r for r in res5 if r["kind"] == "patch")
+        assert clear_res["ok"] is True and clear_res["item_count"] == 0
+        if patch_res["ok"]:
+            assert clear_res["version"] > patch_res["version"]
+        else:
+            assert patch_res["code"] == "CART_ITEM_NOT_FOUND"
+        with SessionFactory() as db:
+            final5 = commerce_service.get_cart(db, auth_service.load_user_full(db, uid5))
+            assert final5.item_count == 0
+            assert final5.restaurant_id is None
+
+    # 6. Concurrent first-time cart creation for one user (no existing carts row)
+    with SessionFactory() as db:
+        u6 = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("5000"))
+        db.execute(delete(Cart).where(Cart.user_id == u6.id))
+        db.commit()
+        uid6 = u6.id
+
+    b6 = threading.Barrier(6)
+
+    def _first_cart_worker(idx: int) -> tuple[str, int]:
+        with SessionFactory() as tdb:
+            u = auth_service.load_user_full(tdb, uid6)
+            b6.wait(timeout=10.0)
+            if idx < 2:
+                c = commerce_service.get_cart(tdb, u)
+                return c.cart_id, c.version
+            c = commerce_service.add_to_cart(tdb, u, dish_id="D0001", quantity=1)
+            return c.cart_id, c.version
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        res6 = list(pool.map(_first_cart_worker, range(6)))
+
+    assert len({cid for cid, _ in res6}) == 1, f"Multiple carts created: {res6}"
+    with SessionFactory() as db:
+        carts_rows = db.scalars(select(Cart).where(Cart.user_id == uid6)).all()
+        assert len(carts_rows) == 1
+        final6 = commerce_service.get_cart(db, auth_service.load_user_full(db, uid6))
+        assert len(final6.items) == 1
+        assert final6.items[0].quantity == 4

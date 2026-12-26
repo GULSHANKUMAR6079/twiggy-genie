@@ -166,6 +166,45 @@ def test_auth_preserves_last_used_at_with_single_select(seeded_db_url: str) -> N
         assert token_row is not None and token_row.last_used_at is not None
 
 
+def test_auth_throttles_last_used_at_writes_without_weakening_revocation(seeded_db_url: str) -> None:
+    from app.core.errors import AuthError
+    from app.core.security import hash_token
+
+    with db_session.SessionLocal() as db:
+        tok = auth_service.create_eval_user_and_token(
+            db, EvalTokenRequest(diet="veg", allergens=[], city="Bengaluru", budget=Decimal("500"))
+        )
+
+        # 1. First authentication stamps last_used_at immediately
+        sqls_first, _ = _capture_sql(lambda: auth_service.authenticate_bearer_token(db, tok))
+        assert len([s for s in sqls_first if s.startswith("UPDATE auth_tokens")]) == 1
+
+        # 2. Immediate repeat authentication within throttle window skips redundant UPDATE
+        sqls_second, user_second = _capture_sql(lambda: auth_service.authenticate_bearer_token(db, tok))
+        assert user_second.profile.city == "Bengaluru"
+        assert len([s for s in sqls_second if s.startswith("UPDATE auth_tokens")]) == 0
+
+        sqls_mcp, uid_mcp = _capture_sql(lambda: auth_service.authenticate_bearer_token_user_id(db, tok))
+        assert uid_mcp == user_second.id
+        assert len([s for s in sqls_mcp if s.startswith("UPDATE auth_tokens")]) == 0
+
+        # 3. Once older than the throttle interval, last_used_at refreshes cleanly
+        token_row = db.scalar(select(AuthToken).where(AuthToken.token_hash == hash_token(tok)))
+        assert token_row is not None
+        stale_ts = datetime.now(UTC) - timedelta(seconds=auth_service.TOKEN_LAST_USED_UPDATE_INTERVAL_SECONDS + 5)
+        token_row.last_used_at = stale_ts
+        db.commit()
+
+        sqls_refresh, _ = _capture_sql(lambda: auth_service.authenticate_bearer_token(db, tok))
+        assert len([s for s in sqls_refresh if s.startswith("UPDATE auth_tokens")]) == 1
+
+        # 4. Revocation is still enforced immediately even within the throttle window
+        auth_service.revoke_bearer_token(db, tok)
+        with pytest.raises(AuthError) as exc:
+            auth_service.authenticate_bearer_token(db, tok)
+        assert exc.value.code == "TOKEN_REVOKED"
+
+
 def test_stream_message_releases_db_connection_before_llm_and_checks_ownership(client: TestClient) -> None:
     # Create two users via real API
     r1 = client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500})
