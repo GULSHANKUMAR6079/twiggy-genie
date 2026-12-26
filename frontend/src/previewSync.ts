@@ -60,6 +60,27 @@ export function mergePlacedFromOrders(
 }
 
 /**
+ * Reconcile public Order Numbers (e.g. TG-10482) keyed by confirmation_id so
+ * order confirmation banners show customer-friendly order numbers instead of raw UUIDs.
+ */
+export function mergeOrderNumbersFromOrders(
+  prev: Record<string, string>,
+  orders: readonly Pick<Order, 'confirmation_id' | 'order_number'>[],
+): Record<string, string> {
+  let changed = false
+  const next = { ...prev }
+  for (const order of orders) {
+    const cid = typeof order.confirmation_id === 'string' ? order.confirmation_id.trim() : ''
+    const num = typeof order.order_number === 'string' ? order.order_number.trim() : ''
+    if (cid && num && next[cid] !== num) {
+      next[cid] = num
+      changed = true
+    }
+  }
+  return changed ? next : prev
+}
+
+/**
  * Apply a confirmed order placement to preview tracking state.
  */
 export function applyOrderPlaced(

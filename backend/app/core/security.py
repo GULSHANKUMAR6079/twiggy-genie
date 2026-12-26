@@ -19,6 +19,7 @@ _hasher = PasswordHasher()
 
 TOKEN_PREFIX = "tg_"
 CONFIRMATION_PREFIX = "cnf_"
+ORDER_NUMBER_PREFIX = "TG-"
 
 
 def hash_password(password: str) -> str:
@@ -39,6 +40,18 @@ def generate_token() -> str:
 
 def generate_confirmation_id() -> str:
     return CONFIRMATION_PREFIX + secrets.token_urlsafe(24)
+
+
+def generate_order_number(digits: int = 5) -> str:
+    """Return a non-sequential customer-facing public order number (e.g. TG-10482).
+
+    Uses a cryptographically secure random integer in [10**(digits-1), 10**digits - 1]
+    so public numbers never leak sequential database counts or order volume.
+    """
+    clamped = max(5, min(digits, 8))
+    lower = 10 ** (clamped - 1)
+    span = 9 * lower
+    return f"{ORDER_NUMBER_PREFIX}{lower + secrets.randbelow(span)}"
 
 
 def hash_token(token: str) -> str:

@@ -25,6 +25,7 @@ interface Props {
   isStreaming: boolean
   streamError: string | null
   placedByConfirmation: Record<string, string>
+  placedOrderNumberByConfirmation?: Record<string, string>
   invalidatedByConfirmation: Record<string, string>
   onSend: (text: string) => Promise<void>
   onStopStream: () => void
@@ -43,6 +44,7 @@ export function ChatView({
   isStreaming,
   streamError,
   placedByConfirmation,
+  placedOrderNumberByConfirmation = {},
   invalidatedByConfirmation,
   onSend,
   onStopStream,
@@ -184,6 +186,11 @@ export function ChatView({
                             preview={msg.preview}
                             onConfirmPlace={onConfirmPlace}
                             placedOrderId={status.kind === 'placed' ? status.orderId : null}
+                            placedOrderNumber={
+                              status.kind === 'placed'
+                                ? placedOrderNumberByConfirmation[msg.preview.confirmation_id] ?? null
+                                : null
+                            }
                             invalidReason={
                               status.kind === 'invalidated' ||
                               status.kind === 'expired' ||
@@ -212,6 +219,7 @@ export function ChatView({
                         preview={livePreview}
                         onConfirmPlace={onConfirmPlace}
                         placedOrderId={placedByConfirmation[livePreview.confirmation_id]}
+                        placedOrderNumber={placedOrderNumberByConfirmation[livePreview.confirmation_id] ?? null}
                         disabled={true}
                       />
                     )}

@@ -82,6 +82,10 @@ async def stream_order_tracking(
 ) -> EventSourceResponse:
     """Live SSE order status stream (emits state changes until terminal state)."""
     user_id = user.id
+    # Validate existence and ownership upfront before opening the SSE response
+    with SessionLocal() as initial_session:
+        initial_user = load_user_full(initial_session, user_id)
+        commerce_service.track_order(initial_session, initial_user, order_id)
 
     async def event_generator():
         last_status = None

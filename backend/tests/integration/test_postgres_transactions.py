@@ -17,21 +17,24 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
-from app.core.errors import ConflictError, ForbiddenError, PolicyViolationError
+from app.core.errors import AppError, ConflictError, ForbiddenError, PolicyViolationError
 from app.db.session import normalize_database_url
-from app.models.entities import Dish, Order, OrderConfirmation, OrderItem, User
+from app.models.entities import Dish, Order, OrderConfirmation, OrderItem, Restaurant, User, new_uuid
 from app.schemas.auth import DietLiteral, EvalTokenRequest
 from app.services import auth_service, commerce_service
 from app.services.lifecycle import InvalidTransition, OrderStatus, assert_transition
@@ -328,12 +331,19 @@ def test_pg_order_lifecycle_and_nullable_jain_metadata(pg_session_factory):
         pv = commerce_service.preview_order(db, uv)
         order = commerce_service.place_order(db, uv, pv.confirmation_id)
         assert order.status == "PLACED"
+        assert order.order_number.startswith("TG-")
+        assert order.status_label == "Order Placed"
 
         with pytest.raises(InvalidTransition):
             assert_transition(OrderStatus.DELIVERED, OrderStatus.PLACED)
 
-        tracked = commerce_service.track_order(db, uv, order.id, now=datetime.now(UTC) + timedelta(hours=2))
+        tracked = commerce_service.track_order(
+            db, uv, order.order_number, now=datetime.now(UTC) + timedelta(hours=2)
+        )
+        assert tracked.order_id == order.id
+        assert tracked.order_number == order.order_number
         assert tracked.current_status == "DELIVERED"
+        assert tracked.status_label == "Delivered"
         assert [e.to_status for e in tracked.events] == [
             "PLACED",
             "ACCEPTED",
@@ -342,5 +352,272 @@ def test_pg_order_lifecycle_and_nullable_jain_metadata(pg_session_factory):
             "DELIVERED",
         ]
         with pytest.raises(ConflictError) as exc_c:
-            commerce_service.cancel_order(db, uv, order.id)
+            commerce_service.cancel_order(db, uv, order.order_number)
         assert exc_c.value.code == "ORDER_NOT_CANCELLABLE"
+
+
+def test_pg_order_number_uniqueness_and_public_lookup_isolation(pg_session_factory):
+    """Verify server-side unique order_number constraint, concurrent multi-user placement,
+    and cross-user denial via public order number on PostgreSQL 16."""
+    SessionFactory, engine = pg_session_factory
+    with engine.connect() as conn:
+        col = conn.execute(
+            text(
+                "SELECT is_nullable FROM information_schema.columns "
+                "WHERE table_name = 'orders' AND column_name = 'order_number'"
+            )
+        ).scalar_one()
+        assert col == "NO"
+
+    # Concurrent distinct-user order placement produces unique non-sequential order numbers
+    user_cids: list[tuple[str, str]] = []
+    with SessionFactory() as db:
+        for _ in range(6):
+            u = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("500"))
+            commerce_service.add_to_cart(db, u, dish_id="D0001", quantity=1)
+            pv = commerce_service.preview_order(db, u)
+            user_cids.append((u.id, pv.confirmation_id))
+
+    def _place_one(pair: tuple[str, str]) -> tuple[str, str]:
+        uid, cid = pair
+        with SessionFactory() as tdb:
+            u = auth_service.load_user_full(tdb, uid)
+            o = commerce_service.place_order(tdb, u, cid)
+            return o.id, o.order_number
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        placed = list(pool.map(_place_one, user_cids))
+
+    order_ids = [p[0] for p in placed]
+    order_nums = [p[1] for p in placed]
+    assert len(set(order_ids)) == 6
+    assert len(set(order_nums)) == 6
+    assert all(n.startswith("TG-") for n in order_nums)
+
+    # Cross-user denial via public order number on PostgreSQL
+    with SessionFactory() as db:
+        user_0 = auth_service.load_user_full(db, user_cids[0][0])
+        other_order_num = order_nums[1]
+        with pytest.raises(ForbiddenError):
+            commerce_service.track_order(db, user_0, other_order_num)
+        with pytest.raises(ForbiddenError):
+            commerce_service.cancel_order(db, user_0, other_order_num)
+
+
+def test_pg_single_index_genuine_collision_retry_exhaustion_and_error_classification(pg_session_factory):
+    """Verify on live PostgreSQL 16:
+    1. Strictly one index exists on orders(order_number) (uq_orders_order_number; no redundant ix_orders_order_number).
+    2. Genuine concurrent uq_orders_order_number (23505) collision retries via SAVEPOINT and consumes confirmations once.
+    3. Retry exhaustion rolls back outer transaction cleanly (confirmation unconsumed, cart intact, 0 orders).
+    4. NotNullViolation (23502), ForeignKeyViolation (23503), and CheckViolation (23514) never retry and return 500 ORDER_PERSISTENCE_ERROR.
+    5. Confirmation UniqueViolation (23505 orders_confirmation_id_key) never retries and returns 409 DUPLICATE_ORDER_PREVENTED.
+    """
+    SessionFactory, engine = pg_session_factory
+
+    # 1. Verify no redundant index on orders(order_number)
+    with engine.connect() as conn:
+        pg_idx = [
+            dict(r)
+            for r in conn.execute(
+                text("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'orders' ORDER BY indexname")
+            ).mappings().all()
+        ]
+    order_num_indexes = [ix["indexname"] for ix in pg_idx if "(order_number)" in ix["indexdef"]]
+    assert order_num_indexes == ["uq_orders_order_number"], f"Unexpected order_number indexes: {pg_idx}"
+
+    # 2. Genuine concurrent PostgreSQL uq_orders_order_number (23505) collision with barrier + SAVEPOINT retry
+    def _prep_user() -> tuple[str, str]:
+        with SessionFactory() as db:
+            u = _create_isolated_eval_user(db, diet="veg", allergens=[], city="Bengaluru", budget=Decimal("600"))
+            commerce_service.add_to_cart(db, u, dish_id="D0001", quantity=1)
+            pv = commerce_service.preview_order(db, u)
+            return u.id, pv.confirmation_id
+
+    pair_a = _prep_user()
+    pair_b = _prep_user()
+    barrier = threading.Barrier(2)
+    orig_gen = commerce_service.generate_order_number
+    per_thread: dict[int, int] = {}
+    lock = threading.Lock()
+
+    def _race_gen(digits: int = 5) -> str:
+        tid = threading.get_ident()
+        with lock:
+            cnt = per_thread.get(tid, 0)
+            per_thread[tid] = cnt + 1
+        if cnt == 0:
+            barrier.wait(timeout=10.0)
+            return "TG-54321"
+        return orig_gen(digits=digits)
+
+    def _race_place(pair: tuple[str, str]) -> tuple[str, str, str]:
+        uid, cid = pair
+        with SessionFactory() as db:
+            u = auth_service.load_user_full(db, uid)
+            o = commerce_service.place_order(db, u, cid)
+            return cid, o.id, o.order_number
+
+    with patch("app.services.commerce_service.generate_order_number", side_effect=_race_gen):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            race_res = list(pool.map(_race_place, [pair_a, pair_b]))
+
+    race_nums = {r[2] for r in race_res}
+    assert "TG-54321" in race_nums and len(race_nums) == 2
+    with SessionFactory() as db:
+        for cid, oid, _num in race_res:
+            c = db.get(OrderConfirmation, cid)
+            assert c is not None and c.consumed_at is not None and c.order_id == oid
+            assert len(db.scalars(select(Order).where(Order.confirmation_id == cid)).all()) == 1
+
+    # 3. Retry exhaustion rolls back completely on PostgreSQL
+    exh_uid, exh_cid = _prep_user()
+    exh_attempts = {"count": 0}
+
+    def _always_collide(digits: int = 5) -> str:
+        exh_attempts["count"] += 1
+        return "TG-54321"
+
+    with patch("app.services.commerce_service.generate_order_number", side_effect=_always_collide):
+        with SessionFactory() as db:
+            u = auth_service.load_user_full(db, exh_uid)
+            with pytest.raises(AppError) as exc_exh:
+                commerce_service.place_order(db, u, exh_cid)
+    assert exc_exh.value.status_code == 503
+    assert exc_exh.value.code == "ORDER_NUMBER_ALLOCATION_FAILED"
+    assert exh_attempts["count"] == commerce_service.MAX_ORDER_NUMBER_ATTEMPTS
+    with SessionFactory() as db:
+        c_exh = db.get(OrderConfirmation, exh_cid)
+        assert c_exh is not None and c_exh.consumed_at is None and c_exh.order_id is None
+        assert db.scalars(select(Order).where(Order.confirmation_id == exh_cid)).all() == []
+        # Unconsumed confirmation recovers cleanly
+        u_exh = auth_service.load_user_full(db, exh_uid)
+        assert len(commerce_service.get_cart(db, u_exh).items) == 1
+        rec_ord = commerce_service.place_order(db, u_exh, exh_cid)
+        assert rec_ord.order_number.startswith("TG-")
+
+    # 4. Real PostgreSQL IntegrityError classification:
+    #    - NotNullViolation (23502 on orders.order_number) -> never retries, 500 ORDER_PERSISTENCE_ERROR
+    #    - ForeignKeyViolation (23503 on orders_confirmation_id_fkey) -> never retries, 500 ORDER_PERSISTENCE_ERROR
+    #    - CheckViolation (23514 on ck_dishes_price_nonneg) -> never retries, 500 ORDER_PERSISTENCE_ERROR
+    #    - Confirmation UniqueViolation (23505 on orders_confirmation_id_key) -> never retries, 409 DUPLICATE_ORDER_PREVENTED
+    now = datetime.now(UTC)
+    probe_uid, probe_cid = _prep_user()
+    with SessionFactory() as db:
+        u_probe = auth_service.load_user_full(db, probe_uid)
+        rest = db.get(Restaurant, "R001")
+        assert rest is not None
+
+        # Capture real PostgreSQL NotNullViolation (23502) on orders.order_number
+        real_not_null_exc: IntegrityError | None = None
+        try:
+            with db.begin_nested():
+                db.execute(
+                    text(
+                        "INSERT INTO orders (id, order_number, user_id, restaurant_id, confirmation_id, "
+                        "delivery_address_snapshot, status, subtotal, delivery_fee, total_amount, eta_minutes, "
+                        "placed_at, estimated_delivery_at, updated_at) "
+                        "VALUES (:oid, NULL, :uid, 'R001', :cid, '{}'::jsonb, 'PLACED', 100.00, 0.00, 100.00, 20, :ts, :ts, :ts)"
+                    ),
+                    {"oid": new_uuid(), "uid": u_probe.id, "cid": probe_cid, "ts": now},
+                )
+        except IntegrityError as exc:
+            real_not_null_exc = exc
+        assert real_not_null_exc is not None
+        assert getattr(real_not_null_exc.orig, "sqlstate", None) == "23502"
+        assert commerce_service._is_order_number_conflict(real_not_null_exc) is False
+
+        # Capture real PostgreSQL CheckViolation (23514) from dishes check constraint
+        real_check_exc: IntegrityError | None = None
+        try:
+            with db.begin_nested():
+                db.execute(
+                    text(
+                        "INSERT INTO dishes (id,restaurant_id,name,veg_type,jain_friendly,jain_known,"
+                        "spice_level,allergens,allergens_known,price,prep_minutes,rating,is_available) "
+                        "VALUES ('D_CK_ERR','R001','Bad Price','veg',true,true,1,'[]'::jsonb,true,-5.00,10,4.0,true)"
+                    )
+                )
+        except IntegrityError as exc:
+            real_check_exc = exc
+        assert real_check_exc is not None
+        assert getattr(real_check_exc.orig, "sqlstate", None) == "23514"
+        assert commerce_service._is_order_number_conflict(real_check_exc) is False
+        db.rollback()
+
+        # Verify NotNullViolation and CheckViolation do NOT retry and return 500 ORDER_PERSISTENCE_ERROR
+        for label, real_exc in (("not_null_23502", real_not_null_exc), ("check_23514", real_check_exc)):
+            cnt = {"n": 0}
+
+            def _gen_cnt(digits: int = 5, _c=cnt) -> str:
+                _c["n"] += 1
+                return orig_gen(digits=digits)
+
+            with (
+                patch("app.services.commerce_service.generate_order_number", side_effect=_gen_cnt),
+                patch.object(db, "flush", side_effect=real_exc),
+            ):
+                with pytest.raises(AppError) as exc_info:
+                    commerce_service._insert_order_with_unique_number(
+                        db,
+                        user=u_probe,
+                        restaurant=rest,
+                        confirmation_id=probe_cid,
+                        delivery_address={"city": "Bengaluru"},
+                        subtotal=Decimal("100.00"),
+                        delivery_fee=Decimal("0.00"),
+                        total_amount=Decimal("100.00"),
+                        eta_minutes=20,
+                        placed_at=now,
+                        est_delivery_at=now + timedelta(minutes=20),
+                    )
+            assert cnt["n"] == 1, f"{label} retried unexpectedly ({cnt['n']})"
+            assert exc_info.value.status_code == 500
+            assert exc_info.value.code == "ORDER_PERSISTENCE_ERROR"
+
+        # Real live PostgreSQL ForeignKeyViolation (23503 on orders_confirmation_id_fkey) -> 1 attempt, 500
+        fk_cnt = {"n": 0}
+        with patch(
+            "app.services.commerce_service.generate_order_number",
+            side_effect=lambda digits=5: (fk_cnt.__setitem__("n", fk_cnt["n"] + 1) or orig_gen(digits=digits)),
+        ):
+            with pytest.raises(AppError) as exc_fk:
+                commerce_service._insert_order_with_unique_number(
+                    db,
+                    user=u_probe,
+                    restaurant=rest,
+                    confirmation_id="cnf_missing_fk_pg_test",
+                    delivery_address={"city": "Bengaluru"},
+                    subtotal=Decimal("100.00"),
+                    delivery_fee=Decimal("0.00"),
+                    total_amount=Decimal("100.00"),
+                    eta_minutes=20,
+                    placed_at=now,
+                    est_delivery_at=now + timedelta(minutes=20),
+                )
+        assert fk_cnt["n"] == 1
+        assert exc_fk.value.status_code == 500
+        assert exc_fk.value.code == "ORDER_PERSISTENCE_ERROR"
+
+        # Real live PostgreSQL confirmation UniqueViolation (23505 orders_confirmation_id_key) -> 1 attempt, 409
+        dup_cnt = {"n": 0}
+        with patch(
+            "app.services.commerce_service.generate_order_number",
+            side_effect=lambda digits=5: (dup_cnt.__setitem__("n", dup_cnt["n"] + 1) or orig_gen(digits=digits)),
+        ):
+            with pytest.raises(ConflictError) as exc_dup:
+                commerce_service._insert_order_with_unique_number(
+                    db,
+                    user=u_probe,
+                    restaurant=rest,
+                    confirmation_id=pair_a[1],  # already consumed by pair_a's order
+                    delivery_address={"city": "Bengaluru"},
+                    subtotal=Decimal("100.00"),
+                    delivery_fee=Decimal("0.00"),
+                    total_amount=Decimal("100.00"),
+                    eta_minutes=20,
+                    placed_at=now,
+                    est_delivery_at=now + timedelta(minutes=20),
+                )
+        assert dup_cnt["n"] == 1
+        assert exc_dup.value.status_code == 409
+        assert exc_dup.value.code == "DUPLICATE_ORDER_PREVENTED"

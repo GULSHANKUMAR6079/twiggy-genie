@@ -163,16 +163,20 @@ export interface OrderItem {
 export interface OrderStatusEvent {
   from_status: string | null
   to_status: string
+  status_label?: string
   note: string | null
   occurred_at: string
 }
 
 export interface Order {
   id: string
+  order_number: string
   confirmation_id?: string | null
   restaurant_id: string
   restaurant_name: string
+  restaurant_cuisine?: string | null
   status: 'PLACED' | 'ACCEPTED' | 'PREPARING' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED'
+  status_label?: string
   subtotal: string
   delivery_fee: string
   total_amount: string
@@ -194,9 +198,11 @@ export interface Order {
 
 export interface OrderTrack {
   order_id: string
+  order_number: string
   restaurant_id: string
   restaurant_name: string
   current_status: Order['status']
+  status_label?: string
   events: OrderStatusEvent[]
   eta_minutes: number
   estimated_delivery_at: string

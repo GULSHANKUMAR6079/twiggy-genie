@@ -17,6 +17,7 @@ import { ProfileView } from './components/ProfileView'
 import {
   applyOrderPlaceFailure,
   applyOrderPlaced,
+  mergeOrderNumbersFromOrders,
   mergePlacedFromOrders,
   resolvePlacedConfirmationId,
 } from './previewSync'
@@ -52,6 +53,7 @@ export function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [activePreview, setActivePreview] = useState<OrderPreview | null>(null)
   const [placedByConfirmation, setPlacedByConfirmation] = useState<Record<string, string>>({})
+  const [placedOrderNumberByConfirmation, setPlacedOrderNumberByConfirmation] = useState<Record<string, string>>({})
   const [invalidatedByConfirmation, setInvalidatedByConfirmation] = useState<Record<string, string>>({})
   const inFlightConfirmationsRef = useRef<Set<string>>(new Set())
 
@@ -72,6 +74,7 @@ export function App() {
     const list = await api.listOrders(tok)
     setOrders(list)
     setPlacedByConfirmation((prev) => mergePlacedFromOrders(prev, list))
+    setPlacedOrderNumberByConfirmation((prev) => mergeOrderNumbersFromOrders(prev, list))
   }, [])
 
   const refreshConversations = useCallback(async (tok: string) => {
@@ -145,6 +148,21 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
+  // When shrinking from wide desktop (>= 1280px) to mobile/laptop (< 1280px),
+  // collapse the desktop-docked cart panel so it does not cover the narrow viewport.
+  const prevWidthRef = useRef<number>(typeof window !== 'undefined' ? window.innerWidth : 0)
+  useEffect(() => {
+    const onResize = () => {
+      const nextWidth = window.innerWidth
+      if (prevWidthRef.current >= 1280 && nextWidth < 1280) {
+        setIsCartOpen(false)
+      }
+      prevWidthRef.current = nextWidth
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
   useEffect(() => {
     if (!isCartOpen && !isMobileNavOpen) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -175,6 +193,7 @@ export function App() {
     setActiveConvId(null)
     setActivePreview(null)
     setPlacedByConfirmation({})
+    setPlacedOrderNumberByConfirmation({})
     setInvalidatedByConfirmation({})
     inFlightConfirmationsRef.current.clear()
     navigateTab('chat')
@@ -263,6 +282,11 @@ export function App() {
               setPlacedByConfirmation((prev) =>
                 prev[consumedCid] === o.id ? prev : { ...prev, [consumedCid]: o.id },
               )
+              if (o.order_number) {
+                setPlacedOrderNumberByConfirmation((prev) =>
+                  prev[consumedCid] === o.order_number ? prev : { ...prev, [consumedCid]: o.order_number },
+                )
+              }
               setInvalidatedByConfirmation((prev) => {
                 if (!(consumedCid in prev)) return prev
                 const next = { ...prev }
@@ -314,6 +338,9 @@ export function App() {
       const resolvedCid = resolvePlacedConfirmationId(order) || confirmationId
       const next = applyOrderPlaced(placedByConfirmation, invalidatedByConfirmation, resolvedCid, order.id)
       setPlacedByConfirmation(next.placed)
+      if (order.order_number) {
+        setPlacedOrderNumberByConfirmation((prev) => ({ ...prev, [resolvedCid]: order.order_number }))
+      }
       setInvalidatedByConfirmation(next.invalidated)
       setActivePreview(null)
       await Promise.all([refreshCart(token), refreshOrders(token)])
@@ -330,6 +357,12 @@ export function App() {
         errDetails,
       )
       setPlacedByConfirmation(outcome.placed)
+      if (errCode === 'CONFIRMATION_ALREADY_USED' && typeof errDetails?.order_number === 'string' && errDetails.order_number.trim()) {
+        setPlacedOrderNumberByConfirmation((prev) => ({
+          ...prev,
+          [confirmationId]: (errDetails.order_number as string).trim(),
+        }))
+      }
       setInvalidatedByConfirmation(outcome.invalidated)
       if (outcome.shouldClearActivePreview) {
         setActivePreview(null)
@@ -446,6 +479,7 @@ export function App() {
               isStreaming={isStreaming}
               streamError={streamError}
               placedByConfirmation={placedByConfirmation}
+              placedOrderNumberByConfirmation={placedOrderNumberByConfirmation}
               invalidatedByConfirmation={invalidatedByConfirmation}
               onSend={handleSendMessage}
               onStopStream={() => streamAbortRef.current?.abort()}
@@ -473,6 +507,7 @@ export function App() {
               cart={cart}
               activePreview={activePreview}
               placedByConfirmation={placedByConfirmation}
+              placedOrderNumberByConfirmation={placedOrderNumberByConfirmation}
               invalidatedByConfirmation={invalidatedByConfirmation}
               onUpdateQty={handleUpdateCartQty}
               onClearCart={handleClearCart}
@@ -482,7 +517,12 @@ export function App() {
             />
           )}
           {tab === 'orders' && (
-            <OrdersView token={token} orders={orders} onRefresh={() => refreshOrders(token)} />
+            <OrdersView
+              token={token}
+              orders={orders}
+              onRefresh={() => refreshOrders(token)}
+              onDiscoverRestaurants={() => navigateTab('discover')}
+            />
           )}
           {tab === 'profile' && (
             <ProfileView
@@ -530,6 +570,7 @@ export function App() {
               cart={cart}
               activePreview={activePreview}
               placedByConfirmation={placedByConfirmation}
+              placedOrderNumberByConfirmation={placedOrderNumberByConfirmation}
               invalidatedByConfirmation={invalidatedByConfirmation}
               onUpdateQty={handleUpdateCartQty}
               onClearCart={handleClearCart}

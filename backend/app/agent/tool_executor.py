@@ -122,20 +122,34 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
     {
         "name": "track_order",
-        "description": "Track an order owned by the user, returning lifecycle status and timestamped events.",
+        "description": (
+            "Track an order owned by the user using its public order number (e.g. 'TG-10482') "
+            "or internal order UUID, returning status, status_label, and timestamped updates."
+        ),
         "parameters": {
             "type": "object",
-            "properties": {"order_id": {"type": "string"}},
+            "properties": {
+                "order_id": {
+                    "type": "string",
+                    "description": "Public order number (e.g. TG-10482) or internal order UUID.",
+                }
+            },
             "required": ["order_id"],
         },
     },
     {
         "name": "cancel_order",
-        "description": "Cancel an eligible order owned by the user (PLACED or ACCEPTED only).",
+        "description": (
+            "Cancel an eligible order owned by the user using its public order number "
+            "(e.g. 'TG-10482') or internal order UUID (Order Placed or Order Confirmed only)."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
-                "order_id": {"type": "string"},
+                "order_id": {
+                    "type": "string",
+                    "description": "Public order number (e.g. TG-10482) or internal order UUID.",
+                },
                 "reason": {"type": "string"},
             },
             "required": ["order_id"],
@@ -216,9 +230,14 @@ def _summarize_tool_success(tool_name: str, payload: dict[str, Any]) -> str:
     if tool_name == "preview_order":
         return f"Preview ready ({payload.get('confirmation_id')}) — total ₹{payload.get('total_amount')}"
     if tool_name == "place_order":
-        return f"Order {payload.get('id')} placed ({payload.get('status')}) — ₹{payload.get('total_amount')}"
+        ref = f"#{payload['order_number']}" if payload.get("order_number") else payload.get("id")
+        lbl = payload.get("status_label") or payload.get("status")
+        return f"Order {ref} placed ({lbl}) — ₹{payload.get('total_amount')}"
     if tool_name == "track_order":
-        return f"Order {payload.get('order_id')} is {payload.get('current_status')}"
+        ref = f"#{payload['order_number']}" if payload.get("order_number") else payload.get("order_id")
+        lbl = payload.get("status_label") or payload.get("current_status")
+        return f"Order {ref} is {lbl}"
     if tool_name == "cancel_order":
-        return f"Order {payload.get('id')} cancelled"
+        ref = f"#{payload['order_number']}" if payload.get("order_number") else payload.get("id")
+        return f"Order {ref} cancelled"
     return "Completed"

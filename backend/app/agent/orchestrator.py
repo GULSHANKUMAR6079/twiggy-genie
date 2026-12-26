@@ -31,6 +31,7 @@ from app.schemas.agent import (
     ToolTraceEvent,
 )
 from app.services import commerce_service
+from app.services.lifecycle import status_label
 
 logger = get_logger("agent.orchestrator")
 
@@ -143,15 +144,23 @@ def build_deterministic_tool_fallback(
     """Build a truthful, deterministic fallback message strictly from actual tool outputs.
     Never invents items, prices, ETAs, or confirmation IDs."""
     if latest_order:
+        order_ref = (
+            f"Order #{latest_order['order_number']}"
+            if latest_order.get("order_number")
+            else f"Order {latest_order.get('id')}"
+        )
+        friendly_status = latest_order.get("status_label") or status_label(str(latest_order.get("status") or "PLACED"))
         lines = [
-            f"Your order **{latest_order.get('id')}** from **{latest_order.get('restaurant_name')}** "
-            f"has been placed (status: `{latest_order.get('status')}`).",
+            f"Your **{order_ref}** from **{latest_order.get('restaurant_name')}** "
+            f"has been placed (status: **{friendly_status}**).",
         ]
         for item in latest_order.get("items") or []:
             lines.append(
                 f"- {item.get('dish_name')} × {item.get('quantity')} — ₹{item.get('line_total')}"
             )
-        lines.append(f"Total: **₹{latest_order.get('total_amount')}** | Estimated delivery: ~{latest_order.get('eta_minutes')} minutes (simulated estimate).")
+        lines.append(
+            f"Total: **₹{latest_order.get('total_amount')}** | Estimated delivery: ~{latest_order.get('eta_minutes')} minutes."
+        )
         return "\n".join(lines)
 
     if latest_preview:
@@ -199,14 +208,18 @@ def build_deterministic_tool_fallback(
 
     if "track_order" in latest_tool_payloads:
         tr = latest_tool_payloads["track_order"]
+        order_ref = f"Order #{tr['order_number']}" if tr.get("order_number") else f"Order {tr.get('order_id')}"
+        friendly_status = tr.get("status_label") or status_label(str(tr.get("current_status") or ""))
         return (
-            f"Order **{tr.get('order_id')}** from **{tr.get('restaurant_name')}** is currently "
-            f"**{tr.get('current_status')}** (simulated ETA: ~{tr.get('eta_minutes')} minutes)."
+            f"**{order_ref}** from **{tr.get('restaurant_name')}** is currently "
+            f"**{friendly_status}** (estimated delivery: ~{tr.get('eta_minutes')} minutes)."
         )
 
     if "cancel_order" in latest_tool_payloads:
         co = latest_tool_payloads["cancel_order"]
-        return f"Order **{co.get('id')}** is now **{co.get('status')}**."
+        order_ref = f"Order #{co['order_number']}" if co.get("order_number") else f"Order {co.get('id')}"
+        friendly_status = co.get("status_label") or status_label(str(co.get("status") or "CANCELLED"))
+        return f"**{order_ref}** is now **{friendly_status}**."
 
     if "get_menu" in latest_tool_payloads:
         menu = (latest_tool_payloads["get_menu"] or {}).get("menu") or {}

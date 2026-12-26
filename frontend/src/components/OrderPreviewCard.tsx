@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { AlertTriangle, CheckCircle2, Clock, MapPin, ShieldCheck } from 'lucide-react'
+import { formatOrderNumber, getPublicOrderCode } from '../orderUi'
 import type { OrderPreview } from '../types'
 import { formatRupees, VegIndicator } from './DietBadge'
 
@@ -7,6 +8,7 @@ interface Props {
   preview: OrderPreview
   onConfirmPlace: (confirmationId: string, highValueConfirmed: boolean) => Promise<void>
   placedOrderId?: string | null
+  placedOrderNumber?: string | null
   invalidReason?: string | null
   disabled?: boolean
 }
@@ -15,6 +17,7 @@ export function OrderPreviewCard({
   preview,
   onConfirmPlace,
   placedOrderId,
+  placedOrderNumber,
   invalidReason,
   disabled,
 }: Props) {
@@ -79,7 +82,7 @@ export function OrderPreviewCard({
             <span>{Number(preview.delivery_fee) === 0 ? 'Free' : formatRupees(preview.delivery_fee)}</span>
           </div>
           <div className="flex justify-between pt-1 text-base font-bold text-stone-900">
-            <span>Authoritative Total</span>
+            <span>Total</span>
             <span>{formatRupees(preview.total_amount)}</span>
           </div>
         </div>
@@ -87,7 +90,7 @@ export function OrderPreviewCard({
         <div className="flex flex-wrap gap-3 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
           <span className="inline-flex items-center gap-1">
             <Clock className="h-3.5 w-3.5 text-saffron-600" />
-            Est. {preview.eta.total_minutes} min (simulated Haversine ETA, {preview.eta.distance_km} km)
+            Estimated delivery: ~{preview.eta.total_minutes} min ({preview.eta.distance_km} km)
           </span>
           <span className="inline-flex items-center gap-1">
             <MapPin className="h-3.5 w-3.5 text-stone-500" />
@@ -116,9 +119,16 @@ export function OrderPreviewCard({
         )}
 
         {placedOrderId ? (
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
-            <CheckCircle2 className="h-4 w-4" />
-            Order placed successfully (ID: {placedOrderId.slice(0, 8)}…)
+          <div
+            data-testid="order-placed-confirmation"
+            className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>
+              {getPublicOrderCode(placedOrderNumber)
+                ? `${formatOrderNumber(placedOrderNumber)} placed successfully`
+                : 'Order placed successfully'}
+            </span>
           </div>
         ) : (
           <div className="space-y-2.5 pt-1">

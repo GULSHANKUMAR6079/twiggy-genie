@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -21,7 +22,7 @@ from app.core.config import get_settings
 from app.core.constants import CITY_CENTERS, canonicalize_city
 from app.core.errors import AppError, ConflictError, ForbiddenError, NotFoundError, PolicyViolationError
 from app.core.logging import get_logger, log_event
-from app.core.security import generate_confirmation_id
+from app.core.security import generate_confirmation_id, generate_order_number
 from app.models.entities import (
     Cart,
     CartItem,
@@ -53,8 +54,10 @@ from app.services.lifecycle import (
     SimDurations,
     assert_transition,
     can_cancel,
+    customer_transition_note,
     estimated_delivery_at,
     pending_transitions,
+    status_label,
 )
 from app.services.policy_engine import (
     evaluate_budget,
@@ -801,10 +804,18 @@ def place_order(
         )
 
     if conf.consumed_at is not None:
+        details: dict[str, Any] | None = None
+        if conf.order_id:
+            existing_order_number = db.scalar(
+                select(Order.order_number).where(Order.id == conf.order_id)
+            )
+            details = {"order_id": conf.order_id}
+            if existing_order_number:
+                details["order_number"] = existing_order_number
         raise ConflictError(
             code="CONFIRMATION_ALREADY_USED",
             message="This confirmation_id has already been used to place an order.",
-            details={"order_id": conf.order_id} if conf.order_id else None,
+            details=details,
         )
 
     if _ensure_utc(conf.expires_at) <= current_time:
@@ -876,24 +887,19 @@ def place_order(
     est_deliv = estimated_delivery_at(current_time, _sim_durations())
     delivery_address = conf.snapshot_json.get("delivery_address") or _get_user_delivery_address(user, restaurant.city)
 
-    order = Order(
-        id=new_uuid(),
-        user_id=user.id,
-        restaurant_id=restaurant.id,
+    order = _insert_order_with_unique_number(
+        db,
+        user=user,
+        restaurant=restaurant,
         confirmation_id=conf.id,
-        delivery_address_snapshot=delivery_address,
-        status=OrderStatus.PLACED.value,
+        delivery_address=delivery_address,
         subtotal=cart_out.subtotal,
         delivery_fee=cart_out.delivery_fee,
         total_amount=cart_out.total_amount,
         eta_minutes=conf.eta_minutes,
         placed_at=current_time,
-        estimated_delivery_at=est_deliv,
-        updated_at=current_time,
+        est_delivery_at=est_deliv,
     )
-    order.restaurant = restaurant
-    db.add(order)
-    db.flush()
 
     for item in cart.items:
         unit_price = Decimal(item.dish.price).quantize(Decimal("0.01"))
@@ -917,7 +923,7 @@ def place_order(
             order_id=order.id,
             from_status=None,
             to_status=OrderStatus.PLACED.value,
-            note="Order confirmed and placed.",
+            note=customer_transition_note(OrderStatus.PLACED),
             occurred_at=current_time,
         )
     )
@@ -934,9 +940,15 @@ def place_order(
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        raise ConflictError(
-            code="DUPLICATE_ORDER_PREVENTED",
-            message="Duplicate order submission was prevented.",
+        if _is_confirmation_duplicate_conflict(exc):
+            raise ConflictError(
+                code="DUPLICATE_ORDER_PREVENTED",
+                message="Duplicate order submission was prevented.",
+            ) from exc
+        raise AppError(
+            code="ORDER_PERSISTENCE_ERROR",
+            message="Unable to persist order due to a database integrity error.",
+            status_code=500,
         ) from exc
 
     log_event(
@@ -944,6 +956,7 @@ def place_order(
         "order_placed",
         user_id=user.id,
         order_id=order.id,
+        order_number=order.order_number,
         restaurant_id=restaurant.id,
         total_amount=str(order.total_amount),
     )
@@ -951,6 +964,125 @@ def place_order(
     if db.expire_on_commit:
         return get_order(db, user, order.id, now=current_time)
     return _order_to_out(order)
+
+
+_PUBLIC_ORDER_NUMBER_RE = re.compile(r"^(?:order\s*)?#?\s*(tg-\d{4,10})$", re.I)
+MAX_ORDER_NUMBER_ATTEMPTS = 12
+
+
+def normalize_public_order_number(raw: str | None) -> str | None:
+    """Return canonical public Order Number (e.g. 'TG-10482') if `raw` matches a customer
+    order reference ('TG-10482', '#TG-10482', 'Order #TG-10482', 'tg-10482'), else None."""
+    if not raw:
+        return None
+    match = _PUBLIC_ORDER_NUMBER_RE.match(raw.strip())
+    return match.group(1).upper() if match else None
+
+
+def _is_order_number_conflict(exc: IntegrityError) -> bool:
+    """Return True strictly for a unique-constraint collision on `orders.order_number`.
+
+    On PostgreSQL (psycopg), requires SQLSTATE 23505 (UniqueViolation) AND
+    diag.constraint_name == "uq_orders_order_number". Never retries NotNullViolation (23502),
+    ForeignKeyViolation (23503), CheckViolation (23514), or unrelated unique constraints.
+    On SQLite, matches strictly the exact unique constraint error for `orders.order_number`.
+    """
+    orig = exc.orig
+    sqlstate = getattr(orig, "sqlstate", None)
+    if sqlstate is not None:
+        constraint_name = getattr(getattr(orig, "diag", None), "constraint_name", None)
+        return sqlstate == "23505" and constraint_name == "uq_orders_order_number"
+    msg = str(orig or exc).strip().lower()
+    return "unique constraint failed: orders.order_number" in msg
+
+
+def _is_confirmation_duplicate_conflict(exc: IntegrityError) -> bool:
+    """Return True strictly for a unique-constraint violation on `orders.confirmation_id`."""
+    orig = exc.orig
+    sqlstate = getattr(orig, "sqlstate", None)
+    if sqlstate is not None:
+        constraint_name = getattr(getattr(orig, "diag", None), "constraint_name", None)
+        return sqlstate == "23505" and constraint_name == "orders_confirmation_id_key"
+    msg = str(orig or exc).strip().lower()
+    return "unique constraint failed: orders.confirmation_id" in msg
+
+
+def _insert_order_with_unique_number(
+    db: Session,
+    *,
+    user: User,
+    restaurant: Restaurant,
+    confirmation_id: str,
+    delivery_address: dict[str, Any],
+    subtotal: Decimal,
+    delivery_fee: Decimal,
+    total_amount: Decimal,
+    eta_minutes: int,
+    placed_at: datetime,
+    est_delivery_at: datetime,
+) -> Order:
+    """Insert an Order row with a server-generated, concurrency-safe unique public order_number.
+
+    Uses SAVEPOINT (`db.begin_nested()`) so a rare concurrent random collision rolls back
+    only the attempted INSERT and retries cleanly without disturbing the outer transaction.
+    """
+    for attempt in range(MAX_ORDER_NUMBER_ATTEMPTS):
+        digits = 5 if attempt < 8 else 6
+        candidate_number = generate_order_number(digits=digits)
+        if db.scalar(select(Order.id).where(Order.order_number == candidate_number)) is not None:
+            continue
+
+        order = Order(
+            id=new_uuid(),
+            order_number=candidate_number,
+            user_id=user.id,
+            restaurant_id=restaurant.id,
+            confirmation_id=confirmation_id,
+            delivery_address_snapshot=delivery_address,
+            status=OrderStatus.PLACED.value,
+            subtotal=subtotal,
+            delivery_fee=delivery_fee,
+            total_amount=total_amount,
+            eta_minutes=eta_minutes,
+            placed_at=placed_at,
+            estimated_delivery_at=est_delivery_at,
+            updated_at=placed_at,
+        )
+        order.restaurant = restaurant
+        try:
+            with db.begin_nested():
+                db.add(order)
+                db.flush()
+            return order
+        except IntegrityError as exc:
+            if _is_order_number_conflict(exc):
+                continue
+            db.rollback()
+            if _is_confirmation_duplicate_conflict(exc):
+                raise ConflictError(
+                    code="DUPLICATE_ORDER_PREVENTED",
+                    message="Duplicate order submission was prevented.",
+                ) from exc
+            raise AppError(
+                code="ORDER_PERSISTENCE_ERROR",
+                message="Unable to persist order due to a database integrity error.",
+                status_code=500,
+            ) from exc
+
+    db.rollback()
+    raise AppError(
+        code="ORDER_NUMBER_ALLOCATION_FAILED",
+        message="Unable to allocate a unique order number. Please try again.",
+        status_code=503,
+    )
+
+
+def _sanitize_event_note(to_status: str, raw_note: str | None) -> str:
+    """Return customer-friendly event description, translating any legacy technical notes."""
+    text = (raw_note or "").strip()
+    if not text or text.lower().startswith("simulated transition to"):
+        return customer_transition_note(to_status)
+    return text
 
 
 def _apply_pending_transitions(order: Order, current_time: datetime) -> bool:
@@ -977,7 +1109,7 @@ def _apply_pending_transitions(order: Order, current_time: datetime) -> bool:
                 order_id=order.id,
                 from_status=prev.value,
                 to_status=next_state.value,
-                note=f"Simulated transition to {next_state.value}.",
+                note=customer_transition_note(next_state),
                 occurred_at=occurred_at,
             )
         )
@@ -998,18 +1130,20 @@ def advance_order_lifecycle(db: Session, order: Order, now: datetime | None = No
 
 
 def _load_order_owned(db: Session, user: User, order_id: str) -> Order:
-    stmt = (
-        select(Order)
-        .options(
-            joinedload(Order.restaurant),
-            joinedload(Order.items),
-            joinedload(Order.events),
-        )
-        .where(Order.id == order_id)
+    raw = (order_id or "").strip()
+    public_number = normalize_public_order_number(raw)
+    stmt = select(Order).options(
+        joinedload(Order.restaurant),
+        joinedload(Order.items),
+        joinedload(Order.events),
     )
+    if public_number is not None:
+        stmt = stmt.where(Order.order_number == public_number)
+    else:
+        stmt = stmt.where(Order.id == raw)
     order = db.scalars(stmt).unique().first()
     if order is None:
-        raise NotFoundError(code="ORDER_NOT_FOUND", message=f"Order '{order_id}' was not found.")
+        raise NotFoundError(code="ORDER_NOT_FOUND", message=f"Order '{raw}' was not found.")
     if order.user_id != user.id:
         raise ForbiddenError(code="ORDER_OWNERSHIP_VIOLATION", message="You cannot access another user's order.")
     return order
@@ -1019,10 +1153,13 @@ def _order_to_out(order: Order) -> OrderOut:
     status = OrderStatus(order.status)
     return OrderOut(
         id=order.id,
+        order_number=order.order_number,
         confirmation_id=order.confirmation_id,
         restaurant_id=order.restaurant_id,
         restaurant_name=order.restaurant.name,
+        restaurant_cuisine=order.restaurant.cuisine,
         status=order.status,
+        status_label=status_label(status),
         subtotal=Decimal(order.subtotal).quantize(Decimal("0.01")),
         delivery_fee=Decimal(order.delivery_fee).quantize(Decimal("0.01")),
         total_amount=Decimal(order.total_amount).quantize(Decimal("0.01")),
@@ -1050,7 +1187,8 @@ def _order_to_out(order: Order) -> OrderOut:
             OrderStatusEventOut(
                 from_status=e.from_status,
                 to_status=e.to_status,
-                note=e.note,
+                status_label=status_label(e.to_status),
+                note=_sanitize_event_note(e.to_status, e.note),
                 occurred_at=_ensure_utc(e.occurred_at),
             )
             for e in sorted(order.events, key=lambda x: _ensure_utc(x.occurred_at))
@@ -1098,9 +1236,11 @@ def track_order(db: Session, user: User, order_id: str, now: datetime | None = N
     latest_at = order_out.events[-1].occurred_at if order_out.events else order_out.updated_at
     return OrderTrackOut(
         order_id=order_out.id,
+        order_number=order_out.order_number,
         restaurant_id=order_out.restaurant_id,
         restaurant_name=order_out.restaurant_name,
         current_status=order_out.status,
+        status_label=order_out.status_label,
         events=order_out.events,
         eta_minutes=order_out.eta_minutes,
         estimated_delivery_at=order_out.estimated_delivery_at,
@@ -1128,14 +1268,22 @@ def cancel_order(
             db.commit()
         raise ConflictError(
             code="ORDER_NOT_CANCELLABLE",
-            message=f"Order cannot be cancelled once it is in state '{current_status.value}'.",
-            details={"order_id": order.id, "current_status": current_status.value},
+            message=(
+                f"Order #{order.order_number} cannot be cancelled once it is in "
+                f"'{status_label(current_status)}' status."
+            ),
+            details={
+                "order_id": order.id,
+                "order_number": order.order_number,
+                "current_status": current_status.value,
+                "status_label": status_label(current_status),
+            },
         )
 
     assert_transition(current_status, OrderStatus.CANCELLED)
     order.status = OrderStatus.CANCELLED.value
     order.cancelled_at = current_time
-    order.cancellation_reason = (reason or "Cancelled by user").strip()
+    order.cancellation_reason = (reason or "Cancelled by customer").strip()
     order.updated_at = current_time
     order.events.append(
         OrderStatusEvent(
@@ -1148,7 +1296,14 @@ def cancel_order(
         )
     )
     db.commit()
-    log_event(logger, "order_cancelled", user_id=user.id, order_id=order.id, from_status=current_status.value)
+    log_event(
+        logger,
+        "order_cancelled",
+        user_id=user.id,
+        order_id=order.id,
+        order_number=order.order_number,
+        from_status=current_status.value,
+    )
     if db.expire_on_commit:
         return get_order(db, user, order.id, now=current_time)
     return _order_to_out(order)

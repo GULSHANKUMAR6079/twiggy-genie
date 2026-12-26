@@ -37,6 +37,42 @@ FORWARD_SEQUENCE: tuple[OrderStatus, ...] = (
 CANCELLABLE: frozenset[OrderStatus] = frozenset({OrderStatus.PLACED, OrderStatus.ACCEPTED})
 TERMINAL: frozenset[OrderStatus] = frozenset({OrderStatus.DELIVERED, OrderStatus.CANCELLED})
 
+STATUS_LABELS: dict[OrderStatus, str] = {
+    OrderStatus.PLACED: "Order Placed",
+    OrderStatus.ACCEPTED: "Order Confirmed",
+    OrderStatus.PREPARING: "Preparing Your Food",
+    OrderStatus.OUT_FOR_DELIVERY: "Out for Delivery",
+    OrderStatus.DELIVERED: "Delivered",
+    OrderStatus.CANCELLED: "Cancelled",
+}
+
+CUSTOMER_TRANSITION_NOTES: dict[OrderStatus, str] = {
+    OrderStatus.PLACED: "We've received your order and sent it to the restaurant.",
+    OrderStatus.ACCEPTED: "The restaurant confirmed your order.",
+    OrderStatus.PREPARING: "The kitchen is preparing your food.",
+    OrderStatus.OUT_FOR_DELIVERY: "Your order is on the way to your doorstep.",
+    OrderStatus.DELIVERED: "Your order has been delivered.",
+    OrderStatus.CANCELLED: "Your order has been cancelled.",
+}
+
+
+def status_label(status: OrderStatus | str) -> str:
+    """Return the customer-facing label for an internal OrderStatus enum value."""
+    try:
+        enum_val = status if isinstance(status, OrderStatus) else OrderStatus(status)
+    except ValueError:
+        return str(status).replace("_", " ").title()
+    return STATUS_LABELS[enum_val]
+
+
+def customer_transition_note(status: OrderStatus | str) -> str:
+    """Return a customer-friendly activity description for an order lifecycle stage."""
+    try:
+        enum_val = status if isinstance(status, OrderStatus) else OrderStatus(status)
+    except ValueError:
+        return "Order status updated."
+    return CUSTOMER_TRANSITION_NOTES[enum_val]
+
 ALLOWED_TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
     OrderStatus.PLACED: frozenset({OrderStatus.ACCEPTED, OrderStatus.CANCELLED}),
     OrderStatus.ACCEPTED: frozenset({OrderStatus.PREPARING, OrderStatus.CANCELLED}),

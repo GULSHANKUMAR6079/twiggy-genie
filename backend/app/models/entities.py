@@ -23,6 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.security import generate_order_number
 from app.db.base import Base, JSONType
 
 
@@ -261,9 +262,15 @@ class OrderConfirmation(Base):
 
 class Order(Base):
     __tablename__ = "orders"
-    __table_args__ = (Index("ix_orders_user_placed", "user_id", "placed_at"),)
+    __table_args__ = (
+        Index("ix_orders_user_placed", "user_id", "placed_at"),
+        UniqueConstraint("order_number", name="uq_orders_order_number"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    order_number: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=generate_order_number
+    )
     user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )

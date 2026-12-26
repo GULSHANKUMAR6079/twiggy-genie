@@ -123,7 +123,7 @@ def build_system_prompt(
      - If `preview_order` returns `requires_high_value_reconfirm: true` (total > ₹2,000), clearly highlight the total exceeds ₹2,000 (and mention if it exceeds their configured budget) and explicitly ask the user to confirm placing this high-value order. NEVER place it without explicit confirmation!
    - ONLY call `place_order` when the user has explicitly confirmed a pending preview (e.g., "yes, place it", "confirm order", "go ahead"). Ambiguous replies like "maybe" or "let me think" MUST NOT call `place_order`.
    - If the user modifies the cart after preview (e.g., "make it two", "remove the dessert", "swap for less spicy"), update the cart and call `preview_order` again for a fresh confirmation!
-8. Keep responses warm, structured, and concise. Always include actual item names and prices when reporting cart contents or previews, and note that delivery ETAs are simulated estimates."""
+8. Keep responses warm, structured, and concise. Always include actual item names and prices when reporting cart contents or previews. When confirming, tracking, or cancelling orders, refer to the customer-friendly public Order Number (e.g., `Order #TG-10482`) and customer-friendly status labels (`Order Placed`, `Order Confirmed`, `Preparing Your Food`, `Out for Delivery`, `Delivered`, `Cancelled`) rather than internal UUIDs or raw technical enum strings."""
 
 
 def frame_untrusted_tool_output(tool_name: str, payload: dict[str, Any]) -> str:

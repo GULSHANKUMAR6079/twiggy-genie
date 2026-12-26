@@ -165,10 +165,11 @@ export const api = {
       body: JSON.stringify({ confirmation_id, high_value_confirmed }),
     }),
 
-  trackOrder: (token: string, orderId: string) => request<OrderTrack>(`/api/orders/${orderId}/track`, { token }),
+  trackOrder: (token: string, orderId: string) =>
+    request<OrderTrack>(`/api/orders/${encodeURIComponent(orderId)}/track`, { token }),
 
   cancelOrder: (token: string, orderId: string, reason?: string) =>
-    request<Order>(`/api/orders/${orderId}/cancel`, {
+    request<Order>(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
       method: 'POST',
       token,
       body: JSON.stringify({ reason }),
@@ -307,41 +308,60 @@ export async function streamChatMessage(
   if (buffer.trim()) dispatchBlock(buffer)
 }
 
+export interface OrderTrackingStreamCallbacks {
+  onOpen?: () => void
+  onError?: (err: unknown) => void
+  onComplete?: () => void
+}
+
 export async function subscribeOrderTracking(
   token: string,
-  orderId: string,
+  orderRef: string,
   onUpdate: (track: OrderTrack) => void,
   signal: AbortSignal,
+  callbacks?: OrderTrackingStreamCallbacks,
 ): Promise<void> {
-  const resp = await fetch(`${API_BASE}/api/orders/${orderId}/track/stream`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'text/event-stream',
-    },
-    signal,
-  })
-  if (!resp.ok || !resp.body) return
-  const reader = resp.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  while (true) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    const blocks = buffer.split(/\r?\n\r?\n/)
-    buffer = blocks.pop() || ''
-    for (const block of blocks) {
-      const dataLine = block
-        .split(/\r?\n/)
-        .filter((l) => l.startsWith('data:'))
-        .map((l) => l.slice(5).trim())
-        .join('\n')
-      if (!dataLine) continue
-      try {
-        onUpdate(JSON.parse(dataLine) as OrderTrack)
-      } catch {
-        /* ignore */
+  try {
+    const resp = await fetch(`${API_BASE}/api/orders/${encodeURIComponent(orderRef)}/track/stream`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'text/event-stream',
+      },
+      signal,
+    })
+    if (!resp.ok || !resp.body) {
+      callbacks?.onError?.(new Error(`Unable to connect (${resp.status})`))
+      return
+    }
+    callbacks?.onOpen?.()
+    const reader = resp.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const blocks = buffer.split(/\r?\n\r?\n/)
+      buffer = blocks.pop() || ''
+      for (const block of blocks) {
+        const dataLine = block
+          .split(/\r?\n/)
+          .filter((l) => l.startsWith('data:'))
+          .map((l) => l.slice(5).trim())
+          .join('\n')
+        if (!dataLine) continue
+        try {
+          onUpdate(JSON.parse(dataLine) as OrderTrack)
+        } catch {
+          /* ignore malformed frame */
+        }
       }
     }
+    callbacks?.onComplete?.()
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError' || signal.aborted) {
+      return
+    }
+    callbacks?.onError?.(err)
   }
 }

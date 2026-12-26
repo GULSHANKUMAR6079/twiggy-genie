@@ -191,9 +191,9 @@ def create_mcp_server() -> tuple[FastMCP, ASGIApp]:
     @server.tool(
         name="track_order",
         description=(
-            "Track an order owned by the authenticated user, returning its current lifecycle state "
-            "(PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED or CANCELLED), "
-            "timestamped state events, and estimated delivery time."
+            "Track an order owned by the authenticated user using its public order number "
+            "(e.g. 'TG-10482') or internal order UUID, returning its public order_number, current "
+            "status, customer-friendly status_label, timestamped events, and estimated delivery time."
         ),
         structured_output=True,
     )
@@ -203,8 +203,9 @@ def create_mcp_server() -> tuple[FastMCP, ASGIApp]:
     @server.tool(
         name="cancel_order",
         description=(
-            "Cancel an order owned by the authenticated user if eligible (PLACED or ACCEPTED only; "
-            "delivered and in-preparation orders cannot be cancelled)."
+            "Cancel an order owned by the authenticated user using its public order number "
+            "(e.g. 'TG-10482') or internal order UUID if eligible (Order Placed or Order Confirmed only; "
+            "orders already being prepared or delivered cannot be cancelled)."
         ),
         structured_output=True,
     )

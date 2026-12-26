@@ -142,16 +142,20 @@ class OrderItemOut(BaseModel):
 class OrderStatusEventOut(BaseModel):
     from_status: str | None
     to_status: str
+    status_label: str
     note: str | None
     occurred_at: datetime
 
 
 class OrderOut(BaseModel):
     id: str
+    order_number: str
     confirmation_id: str | None = None
     restaurant_id: str
     restaurant_name: str
+    restaurant_cuisine: str | None = None
     status: str
+    status_label: str
     subtotal: Decimal
     delivery_fee: Decimal
     total_amount: Decimal
@@ -169,9 +173,11 @@ class OrderOut(BaseModel):
 
 class OrderTrackOut(BaseModel):
     order_id: str
+    order_number: str
     restaurant_id: str
     restaurant_name: str
     current_status: str
+    status_label: str
     events: list[OrderStatusEventOut]
     eta_minutes: int
     estimated_delivery_at: datetime

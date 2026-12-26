@@ -9,6 +9,7 @@ interface Props {
   cart: Cart | null
   activePreview: OrderPreview | null
   placedByConfirmation?: Record<string, string>
+  placedOrderNumberByConfirmation?: Record<string, string>
   invalidatedByConfirmation?: Record<string, string>
   variant?: 'panel' | 'page'
   onUpdateQty: (itemId: string, qty: number) => Promise<void>
@@ -23,6 +24,7 @@ export function CartPanel({
   cart,
   activePreview,
   placedByConfirmation = {},
+  placedOrderNumberByConfirmation = {},
   invalidatedByConfirmation = {},
   variant = 'panel',
   onUpdateQty,
@@ -276,6 +278,11 @@ export function CartPanel({
                   preview={activePreview}
                   onConfirmPlace={onConfirmPlace}
                   placedOrderId={status.kind === 'placed' ? status.orderId : null}
+                  placedOrderNumber={
+                    status.kind === 'placed'
+                      ? placedOrderNumberByConfirmation[activePreview.confirmation_id] ?? null
+                      : null
+                  }
                   invalidReason={
                     status.kind === 'invalidated' ||
                     status.kind === 'expired' ||
