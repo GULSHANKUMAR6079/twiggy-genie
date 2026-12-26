@@ -1,9 +1,9 @@
 # Twiggy Genie — Order Number PostgreSQL Migration & Transaction Safety Audit
 
-**Audit Date (UTC):** `2026-12-26`  
-**Target Migration:** `backend/migrations/versions/9c4e2a7f1b0d_add_order_number.py` (`8b3c1f4d9a2e → 9c4e2a7f1b0d`)  
-**PostgreSQL Engine Audited:** `PostgreSQL 16.16, compiled by Visual C++ build 1944, 64-bit` (Official EDB package `16.16-4`)  
-**Production Neon / Render Touched:** **NO** (100% isolated disposable local cluster on `127.0.0.1:5433/twiggy_isolated_test`, stopped and deleted after audit)  
+**Audit Date (UTC):** `2026-12-26`
+**Target Migration:** `backend/migrations/versions/9c4e2a7f1b0d_add_order_number.py` (`8b3c1f4d9a2e → 9c4e2a7f1b0d`)
+**PostgreSQL Engine Audited:** `PostgreSQL 16.16, compiled by Visual C++ build 1944, 64-bit` (Official EDB package `16.16-4`)
+**Production Neon / Render Touched:** **NO** (100% isolated disposable local cluster on `127.0.0.1:5433/twiggy_isolated_test`, stopped and deleted after audit)
 **Repository Code / Migrations / Frozen Artifacts Modified During Audit:** **NO** (read-only audit; zero fixes implemented)
 
 ---
