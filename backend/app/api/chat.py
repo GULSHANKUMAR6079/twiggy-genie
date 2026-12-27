@@ -16,11 +16,13 @@ from app.agent.orchestrator import (
     list_conversations,
     load_conversation_owned,
     prepare_agent_turn,
+    public_preview_payload,
     run_agent_turn_prepared,
     stream_agent_turn_prepared,
 )
 from app.api.deps import get_current_user
 from app.core.errors import AppError
+from app.core.logging import get_logger, log_event
 from app.db.session import get_db
 from app.models.entities import User
 from app.schemas.agent import (
@@ -34,6 +36,7 @@ from app.schemas.agent import (
 )
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
+logger = get_logger("api.chat")
 
 
 @router.get("/conversations", response_model=list[ConversationSummaryOut])
@@ -90,7 +93,7 @@ def get_conversation(
                 role=m.role,  # type: ignore[arg-type]
                 content=m.content,
                 tool_traces=[ToolTraceEvent.model_validate(t) for t in (m.tool_traces_json or [])],
-                preview=m.preview_json,
+                preview=public_preview_payload(m.preview_json),
                 created_at=m.created_at,
             )
             for m in sorted(
@@ -151,9 +154,23 @@ def stream_message(
         except AppError as exc:
             yield {"event": "error", "data": json.dumps(exc.to_dict())}
         except Exception as exc:
+            log_event(
+                logger,
+                "chat_stream_internal_error",
+                user_id=user.id,
+                conversation_id=conversation_id,
+                error_type=type(exc).__name__,
+            )
             yield {
                 "event": "error",
-                "data": json.dumps({"error": {"code": "STREAM_ERROR", "message": str(exc)}}),
+                "data": json.dumps(
+                    {
+                        "error": {
+                            "code": "STREAM_ERROR",
+                            "message": "An unexpected streaming error occurred. Please retry.",
+                        }
+                    }
+                ),
             }
 
     return EventSourceResponse(event_generator())

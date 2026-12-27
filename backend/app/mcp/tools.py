@@ -117,7 +117,17 @@ def exec_search_restaurants(
             limit=max(1, min(limit, 30)),
         )
         for r in results:
-            if detect_prompt_injection(r.description):
+            if (
+                detect_prompt_injection(r.description)
+                or detect_prompt_injection(r.name)
+                or detect_prompt_injection(r.cuisine)
+                or detect_prompt_injection(r.open_hours)
+                or any(
+                    detect_prompt_injection(d.name)
+                    or any(detect_prompt_injection(a) for a in (d.allergens or []))
+                    for d in (r.matching_dishes or [])
+                )
+            ):
                 log_event(logger, "prompt_injection_encountered", restaurant_id=r.id, tool_name="search_restaurants")
         return SearchRestaurantsOutput(
             city_filter=effective_city,
@@ -153,7 +163,17 @@ def exec_get_menu(
             query=query,
             compatible_only=compatible_only,
         )
-        if detect_prompt_injection(menu.restaurant.description):
+        if (
+            detect_prompt_injection(menu.restaurant.description)
+            or detect_prompt_injection(menu.restaurant.name)
+            or detect_prompt_injection(menu.restaurant.cuisine)
+            or detect_prompt_injection(menu.restaurant.open_hours)
+            or any(
+                detect_prompt_injection(d.name)
+                or any(detect_prompt_injection(a) for a in (d.allergens or []))
+                for d in (menu.dishes or [])
+            )
+        ):
             log_event(logger, "prompt_injection_encountered", restaurant_id=menu.restaurant.id, tool_name="get_menu")
         return GetMenuOutput(
             user_diet=user.profile.diet,

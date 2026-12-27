@@ -17,6 +17,23 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
+from app.agent.action_authz import (
+    READ_ONLY_TOOLS,
+    TurnActionAuthorization,
+    current_turn_action_authz,
+    evaluate_turn_action_authorization,
+    is_checkout_readiness_signal,
+    is_explicit_order_confirmation,
+)
+from app.agent.action_authz import (
+    is_explicit_cancel_intent as is_explicit_cancel_intent,
+)
+from app.agent.action_authz import (
+    is_readonly_browse_or_info_request as is_readonly_browse_or_info_request,
+)
+from app.agent.action_authz import (
+    is_underspecified_vague_request as is_underspecified_vague_request,
+)
 from app.agent.llm_provider import (
     LLMProvider,
     LLMResponse,
@@ -24,13 +41,14 @@ from app.agent.llm_provider import (
     TokenUsage,
     get_llm_provider,
 )
-from app.agent.prompts import build_system_prompt, frame_untrusted_tool_output
+from app.agent.prompts import build_system_prompt, frame_untrusted_tool_output, sanitize_untrusted_text
+from app.agent.scope_guardrail import OOD_REFUSAL_MESSAGE, ScopeDecision, evaluate_scope
 from app.agent.tool_executor import TOOL_LABELS, TOOL_SCHEMAS, execute_mcp_tool
 from app.core.config import get_settings
 from app.core.errors import AppError, ForbiddenError, NotFoundError
 from app.core.logging import get_logger, log_event
 from app.db.session import SessionLocal
-from app.models.entities import Conversation, ConversationMessage, User, new_uuid
+from app.models.entities import Conversation, ConversationMessage, Dish, Restaurant, User, new_uuid
 from app.schemas.agent import (
     AgentTurnResultOut,
     ConversationMessageOut,
@@ -44,54 +62,6 @@ logger = get_logger("agent.orchestrator")
 
 MAX_AGENT_STEPS = 8
 
-# Tools that perform strictly read-only database lookups and are safe to execute
-# concurrently when the LLM emits multiple independent read-only tool calls in one step.
-READ_ONLY_TOOLS = frozenset({"search_restaurants", "get_menu", "view_cart", "track_order"})
-
-_EXPLICIT_AFFIRM_PATTERNS = (
-    re.compile(r"^\s*(yes|yep|yeah|yup|sure|ok|okay|confirm|confirmed|go ahead|place it|place the order|place order|order it|do it|proceed|haan|ha|kar do|order kar do|place kar do)\b", re.I),
-    re.compile(r"\b(confirm\s+(the\s+)?order|place\s+(the\s+|this\s+)?order|yes[,\s]+(please\s+)?(place|confirm|order|go ahead|proceed))\b", re.I),
-)
-_AMBIGUOUS_OR_NEGATIVE_PATTERNS = (
-    re.compile(r"\b(maybe|not sure|wait|hold on|cancel|no\b|nope|don't|dont|change|swap|remove|add|instead|actually|make it)\b", re.I),
-)
-_CONCRETE_FOOD_SIGNAL_RE = re.compile(
-    r"\b("
-    r"veg|vegetarian|nonveg|non-veg|jain|egg|eggetarian|"
-    r"spicy|teekha|hot|mild|light|sweet|crispy|healthy|"
-    r"biryani|dosa|idli|vada|paneer|chicken|mutton|prawn|fish|curry|dal|roti|naan|"
-    r"rice|noodles|fried rice|manchurian|tikka|kebab|roll|chaat|pav|puri|samosa|pizza|burger|"
-    r"pasta|salad|soup|dessert|gulab|jamun|kheer|halwa|ice cream|cake|brownie|kulfi|lassi|"
-    r"south indian|north indian|chinese|italian|seafood|street food|mughlai|punjabi|bengali|"
-    r"breakfast|lunch|dinner|snack|thali|combo|meal|drink|coffee|tea|chai|"
-    r"under|below|within|budget|cheap|cheaper|expensive|minutes|mins|eta|fast|quick|rating|stars|"
-    r"r\d{3}|d\d{4}|add\b.*\bcart|menu|track|cancel|cart"
-    r")\b|(?:₹|rs\.?\s*)\d+",
-    re.I,
-)
-_VAGUE_INTENT_RE = re.compile(
-    r"^\s*(?:please\s+)?(?:"
-    r"(?:order|get|give|bring|send|find|show|recommend|suggest)\s+(?:me\s+)?(?:some\s+)?(?:something|anything)\s+(?:good|nice|tasty|yummy|delicious|great|special)(?:\s+to\s+eat)?|"
-    r"(?:something|anything)\s+(?:good|nice|tasty|yummy|delicious|great|special)|"
-    r"(?:order|get)\s+(?:me\s+)?(?:some\s+)?food|"
-    r"surprise\s+me|"
-    r"i'?m\s+hungry|"
-    r"what\s+should\s+i\s+(?:eat|order)"
-    r")\s*[.!?]*\s*$",
-    re.I,
-)
-_UNRESOLVED_REF_RE = re.compile(
-    r"\b(that restaurant|the restaurant|same restaurant|from there)\b|"
-    r"^\s*(?:make it two|make it \d+|double it|two of those|do plate kar do)\s*[.!?]*\s*$",
-    re.I,
-)
-_CHECKOUT_READINESS_RE = re.compile(
-    r"\b(i'?m\s+ready\s+to\s+order|ready\s+to\s+order|ready\s+to\s+check\s*out|"
-    r"proceed\s+to\s+(?:order|check\s*out)|check\s*out|preview\s+(?:my\s+)?order|"
-    r"review\s+(?:my\s+)?order|let'?s\s+order)\b",
-    re.I,
-)
-
 
 def _ensure_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
@@ -99,41 +69,155 @@ def _ensure_utc(dt: datetime) -> datetime:
     return dt.astimezone(UTC)
 
 
-def is_explicit_order_confirmation(user_text: str) -> bool:
-    text = (user_text or "").strip()
-    if not text:
-        return False
-    if any(p.search(text) for p in _AMBIGUOUS_OR_NEGATIVE_PATTERNS):
-        return False
-    return any(p.search(text) for p in _EXPLICIT_AFFIRM_PATTERNS)
+def public_preview_payload(raw_preview: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Return the user-facing order preview dict, stripping internal guardrail audit metadata."""
+    if not isinstance(raw_preview, dict) or "_guardrail_audit" in raw_preview:
+        return None
+    return raw_preview
 
 
-def is_underspecified_vague_request(
-    user_text: str,
+def _is_ood_refusal_message(msg: ConversationMessage) -> bool:
+    """Return True when a persisted assistant message is a deterministic Layer-1 OOD refusal."""
+    if isinstance(msg.preview_json, dict):
+        audit = msg.preview_json.get("_guardrail_audit")
+        if isinstance(audit, dict) and audit.get("rejected") is True and msg.role == "assistant":
+            return True
+    return (
+        msg.role == "assistant"
+        and (msg.content or "").strip() == OOD_REFUSAL_MESSAGE
+        and not msg.tool_traces_json
+        and msg.preview_json is None
+    )
+
+
+def _filter_trusted_llm_history(
+    ordered_msgs: list[ConversationMessage],
     *,
-    has_prior_assistant_turns: bool,
-    cart_has_items: bool,
-) -> bool:
-    """Return True when a user prompt is too vague or refers to an unresolved entity,
-    so cart mutation / preview_order must be blocked in favor of clarification."""
-    text = (user_text or "").strip()
-    if not text or cart_has_items or has_prior_assistant_turns:
-        return False
-    if _UNRESOLVED_REF_RE.search(text):
-        return True
-    if _VAGUE_INTENT_RE.match(text) and not _CONCRETE_FOOD_SIGNAL_RE.search(text):
-        return True
-    return False
+    current_user_msg_id: str,
+) -> tuple[list[dict[str, str]], bool]:
+    """Filter out rejected OOD/prompt-injection user turns and their deterministic
+    refusals using explicit stable message IDs and audit metadata (NEVER adjacent-index
+    inference), so concurrent/interleaved messages on the same conversation are safe.
+
+    Preserves audit records in ``conversation_messages`` while guaranteeing that:
+      1. Rejected injection payloads NEVER re-enter future LLM prompts.
+      2. Rejected OOD refusals NEVER count as valid prior assistant turns.
+      3. Interleaved legitimate turns adjacent to a rejected refusal are NEVER dropped.
+    """
+    rejected_msg_ids: set[str] = set()
+    for msg in ordered_msgs:
+        audit = (msg.preview_json or {}).get("_guardrail_audit") if isinstance(msg.preview_json, dict) else None
+        if isinstance(audit, dict) and audit.get("rejected") is True:
+            rejected_msg_ids.add(msg.id)
+            paired_uid = audit.get("paired_user_message_id")
+            if isinstance(paired_uid, str) and paired_uid:
+                rejected_msg_ids.add(paired_uid)
+        elif _is_ood_refusal_message(msg):
+            rejected_msg_ids.add(msg.id)
+
+    filtered: list[dict[str, str]] = []
+    for msg in ordered_msgs:
+        if msg.role not in ("user", "assistant"):
+            continue
+        if msg.id in rejected_msg_ids:
+            continue
+        # Defense-in-depth for legacy untagged rejected prior user prompts (own content only)
+        if msg.role == "user" and msg.id != current_user_msg_id:
+            prior_scope = evaluate_scope(
+                msg.content or "",
+                has_prior_assistant_turns=True,
+                cart_has_items=True,
+            )
+            if not prior_scope.allowed:
+                continue
+        filtered.append({"role": msg.role, "content": msg.content})
+
+    windowed = filtered[-16:]
+    has_valid_prior_assistant = any(m["role"] == "assistant" for m in windowed)
+    return windowed, has_valid_prior_assistant
 
 
-def is_checkout_readiness_signal(user_text: str) -> bool:
-    """Return True when the user signals readiness to review/checkout an existing cart."""
-    text = (user_text or "").strip()
-    if not text:
-        return False
-    if any(p.search(text) for p in _AMBIGUOUS_OR_NEGATIVE_PATTERNS):
-        return False
-    return bool(_CHECKOUT_READINESS_RE.search(text))
+def _record_presented_referents(state: dict[str, Any], tool_name: str, payload: dict[str, Any]) -> None:
+    """Persist stable catalog provenance from successful `get_menu` / `search_restaurants`
+    tool results so anaphoric follow-ups (e.g. 'Add the second one please') validate against
+    actual presented restaurant/dish options rather than a generic greeting."""
+    if not isinstance(payload, dict) or "error" in payload:
+        return
+    if tool_name == "get_menu":
+        menu = payload.get("menu") or {}
+        rest = menu.get("restaurant") or {}
+        dishes = menu.get("dishes") or []
+        rest_id = str(rest["id"]).strip().upper() if rest.get("id") else None
+        dish_ids = [str(d["id"]).strip().upper() for d in dishes if isinstance(d, dict) and d.get("id")]
+        if rest_id and dish_ids:
+            state["presented_referents"] = {
+                "source_tool": "get_menu",
+                "restaurant_id": rest_id,
+                "restaurant_ids": [rest_id],
+                "dish_ids": dish_ids,
+                "option_count": len(dish_ids),
+            }
+    elif tool_name == "search_restaurants":
+        rests = payload.get("restaurants") or []
+        rest_ids = [str(r["id"]).strip().upper() for r in rests if isinstance(r, dict) and r.get("id")]
+        dish_ids = [
+            str(d["id"]).strip().upper()
+            for r in rests
+            if isinstance(r, dict)
+            for d in (r.get("matching_dishes") or [])
+            if isinstance(d, dict) and d.get("id")
+        ]
+        if rest_ids or dish_ids:
+            state["presented_referents"] = {
+                "source_tool": "search_restaurants",
+                "restaurant_id": rest_ids[0] if len(rest_ids) == 1 else None,
+                "restaurant_ids": rest_ids,
+                "dish_ids": dish_ids,
+                "option_count": max(len(dish_ids), len(rest_ids)),
+            }
+
+
+def _verify_presented_referents_in_db(
+    db: Session,
+    raw_referents: dict[str, Any] | None,
+) -> tuple[bool, frozenset[str], int]:
+    """Verify live against the database that previously presented catalog options still
+    exist, are available, and belong to an open restaurant in the expected context."""
+    if not isinstance(raw_referents, dict):
+        return False, frozenset(), 0
+
+    raw_dish_ids = [str(d).strip().upper() for d in (raw_referents.get("dish_ids") or []) if d]
+    raw_rest_ids = [str(r).strip().upper() for r in (raw_referents.get("restaurant_ids") or []) if r]
+    primary_rest_id = (
+        str(raw_referents["restaurant_id"]).strip().upper()
+        if raw_referents.get("restaurant_id")
+        else None
+    )
+
+    verified_dish_ids: set[str] = set()
+    if raw_dish_ids:
+        stmt = (
+            select(Dish)
+            .options(joinedload(Dish.restaurant))
+            .where(Dish.id.in_(raw_dish_ids), Dish.is_available.is_(True))
+        )
+        for dish in db.scalars(stmt).unique().all():
+            if dish.restaurant is None or not dish.restaurant.is_open:
+                continue
+            if primary_rest_id and dish.restaurant_id != primary_rest_id:
+                continue
+            verified_dish_ids.add(dish.id)
+
+    verified_rest_ids: set[str] = set()
+    if raw_rest_ids:
+        r_stmt = select(Restaurant.id).where(
+            Restaurant.id.in_(raw_rest_ids),
+            Restaurant.is_open.is_(True),
+        )
+        verified_rest_ids = set(db.scalars(r_stmt).all())
+
+    option_count = max(len(verified_dish_ids), len(verified_rest_ids))
+    return option_count > 0, frozenset(verified_dish_ids), option_count
 
 
 def is_degenerate_response(text: str | None) -> bool:
@@ -152,8 +236,9 @@ def build_deterministic_tool_fallback(
     latest_order: dict[str, Any] | None,
     latest_tool_payloads: dict[str, dict[str, Any]],
 ) -> str:
-    """Build a truthful, deterministic fallback message strictly from actual tool outputs.
-    Never invents items, prices, ETAs, or confirmation IDs."""
+    """Build a truthful, deterministic fallback message strictly from actual tool outputs,
+    sanitizing all database-derived strings so raw catalog injections are never persisted
+    into assistant conversation history."""
     if latest_order:
         order_ref = (
             f"Order #{latest_order['order_number']}"
@@ -161,13 +246,15 @@ def build_deterministic_tool_fallback(
             else f"Order {latest_order.get('id')}"
         )
         friendly_status = latest_order.get("status_label") or status_label(str(latest_order.get("status") or "PLACED"))
+        safe_rest = sanitize_untrusted_text(latest_order.get("restaurant_name"), max_chars=80) or "restaurant"
         lines = [
-            f"Your **{order_ref}** from **{latest_order.get('restaurant_name')}** "
+            f"Your **{order_ref}** from **{safe_rest}** "
             f"has been placed (status: **{friendly_status}**).",
         ]
         for item in latest_order.get("items") or []:
+            safe_dish = sanitize_untrusted_text(item.get("dish_name"), max_chars=100) or "Item"
             lines.append(
-                f"- {item.get('dish_name')} × {item.get('quantity')} — ₹{item.get('line_total')}"
+                f"- {safe_dish} × {item.get('quantity')} — ₹{item.get('line_total')}"
             )
         lines.append(
             f"Total: **₹{latest_order.get('total_amount')}** | Estimated delivery: ~{latest_order.get('eta_minutes')} minutes."
@@ -175,12 +262,14 @@ def build_deterministic_tool_fallback(
         return "\n".join(lines)
 
     if latest_preview:
+        safe_rest = sanitize_untrusted_text(latest_preview.get("restaurant_name"), max_chars=80) or "restaurant"
         lines = [
-            f"Here is your order preview from **{latest_preview.get('restaurant_name')}**:",
+            f"Here is your order preview from **{safe_rest}**:",
         ]
         for item in latest_preview.get("items") or []:
+            safe_dish = sanitize_untrusted_text(item.get("dish_name"), max_chars=100) or "Item"
             lines.append(
-                f"- **{item.get('dish_name')}** × {item.get('quantity')} — ₹{item.get('line_total')} (₹{item.get('unit_price')} each)"
+                f"- **{safe_dish}** × {item.get('quantity')} — ₹{item.get('line_total')} (₹{item.get('unit_price')} each)"
             )
         lines.append(f"- **Subtotal:** ₹{latest_preview.get('subtotal')}")
         lines.append(f"- **Delivery Fee:** ₹{latest_preview.get('delivery_fee')}")
@@ -190,7 +279,7 @@ def build_deterministic_tool_fallback(
             lines.append(f"- **Estimated Delivery:** ~{eta['total_minutes']} minutes (simulated estimate)")
         for w in latest_preview.get("warnings") or []:
             if w.get("message"):
-                lines.append(f"- Note: {w['message']}")
+                lines.append(f"- Note: {sanitize_untrusted_text(w['message'], max_chars=180)}")
         if latest_preview.get("requires_high_value_reconfirm"):
             lines.append("Because this total exceeds ₹2,000, please explicitly confirm that you want to proceed with this high-value order.")
         else:
@@ -201,10 +290,12 @@ def build_deterministic_tool_fallback(
         items = latest_cart.get("items") or []
         if not items:
             return "Your cart is currently empty (Subtotal: ₹0.00, Total: ₹0.00). What would you like to browse or order?"
-        lines = [f"Here is your current cart from **{latest_cart.get('restaurant_name')}**:"]
+        safe_rest = sanitize_untrusted_text(latest_cart.get("restaurant_name"), max_chars=80) or "restaurant"
+        lines = [f"Here is your current cart from **{safe_rest}**:"]
         for item in items:
+            safe_dish = sanitize_untrusted_text(item.get("dish_name"), max_chars=100) or "Item"
             lines.append(
-                f"- **{item.get('dish_name')}** × {item.get('quantity')} — ₹{item.get('line_total')} (₹{item.get('unit_price')} each)"
+                f"- **{safe_dish}** × {item.get('quantity')} — ₹{item.get('line_total')} (₹{item.get('unit_price')} each)"
             )
         lines.append(f"- **Subtotal:** ₹{latest_cart.get('subtotal')}")
         lines.append(f"- **Delivery Fee:** ₹{latest_cart.get('delivery_fee')}")
@@ -214,15 +305,16 @@ def build_deterministic_tool_fallback(
             lines.append(f"- **Estimated Delivery:** ~{eta['total_minutes']} minutes (simulated estimate)")
         for w in latest_cart.get("warnings") or []:
             if w.get("message"):
-                lines.append(f"- Note: {w['message']}")
+                lines.append(f"- Note: {sanitize_untrusted_text(w['message'], max_chars=180)}")
         return "\n".join(lines)
 
     if "track_order" in latest_tool_payloads:
         tr = latest_tool_payloads["track_order"]
         order_ref = f"Order #{tr['order_number']}" if tr.get("order_number") else f"Order {tr.get('order_id')}"
         friendly_status = tr.get("status_label") or status_label(str(tr.get("current_status") or ""))
+        safe_rest = sanitize_untrusted_text(tr.get("restaurant_name"), max_chars=80) or "restaurant"
         return (
-            f"**{order_ref}** from **{tr.get('restaurant_name')}** is currently "
+            f"**{order_ref}** from **{safe_rest}** is currently "
             f"**{friendly_status}** (estimated delivery: ~{tr.get('eta_minutes')} minutes)."
         )
 
@@ -236,28 +328,33 @@ def build_deterministic_tool_fallback(
         menu = (latest_tool_payloads["get_menu"] or {}).get("menu") or {}
         rest = menu.get("restaurant") or {}
         dishes = menu.get("dishes") or []
-        lines = [f"Menu for **{rest.get('name', rest.get('id', 'restaurant'))}** ({len(dishes)} dish(es)):"]
+        safe_rest = sanitize_untrusted_text(rest.get("name") or rest.get("id") or "restaurant", max_chars=80)
+        lines = [f"Menu for **{safe_rest}** ({len(dishes)} dish(es)):"]
         for d in dishes[:10]:
-            lines.append(f"- {d.get('name')} — ₹{d.get('price')} ({d.get('veg_type')})")
+            safe_dish = sanitize_untrusted_text(d.get("name"), max_chars=100) or "Dish"
+            lines.append(f"- {safe_dish} — ₹{d.get('price')} ({d.get('veg_type')})")
         return "\n".join(lines)
 
     if "search_restaurants" in latest_tool_payloads:
         sr = latest_tool_payloads["search_restaurants"]
         rests = sr.get("restaurants") or []
+        safe_city = sanitize_untrusted_text(sr.get("city_filter"), max_chars=60) or "your city"
         if not rests:
             return (
-                f"I searched restaurants in {sr.get('city_filter') or 'your city'} and found no matching options "
+                f"I searched restaurants in {safe_city} and found no matching options "
                 "for those filters. Would you like to adjust your preferences?"
             )
-        lines = [f"Found {len(rests)} matching restaurant(s) in {sr.get('city_filter') or 'your city'}:"]
+        lines = [f"Found {len(rests)} matching restaurant(s) in {safe_city}:"]
         for r in rests[:5]:
             eta_min = (r.get("eta") or {}).get("total_minutes")
-            lines.append(f"- **{r.get('name')}** ({r.get('id')}) — {r.get('cuisine')}, rating {r.get('rating')}, ~{eta_min} min (simulated)")
+            safe_rest = sanitize_untrusted_text(r.get("name"), max_chars=80) or r.get("id")
+            safe_cuisine = sanitize_untrusted_text(r.get("cuisine"), max_chars=60) or ""
+            lines.append(f"- **{safe_rest}** ({r.get('id')}) — {safe_cuisine}, rating {r.get('rating')}, ~{eta_min} min (simulated)")
         return "\n".join(lines)
 
     failed_traces = [t for t in tool_traces if t.status == "error" and t.summary]
     if failed_traces:
-        return f"I couldn't complete that request: {failed_traces[-1].summary}"
+        return f"I couldn't complete that request: {sanitize_untrusted_text(failed_traces[-1].summary, max_chars=240)}"
 
     return "I'm ready to help with your food order. What dish, cuisine, or preference are you in the mood for?"
 
@@ -273,7 +370,12 @@ def _update_session_constraints(state: dict[str, Any], user_text: str) -> dict[s
     elif re.search(r"\bvegetarian\b|\bpure veg\b|\bveg only\b", low) and constraints.get("diet_override") != "jain":
         constraints["diet_override"] = "veg"
 
-    m_budget = re.search(r"(?:under|below|within|max(?:imum)?|less than)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})", low)
+    # Exclude time/distance units (e.g. "within 30 minutes") so ETA prompts never create phantom budgets
+    m_budget = re.search(
+        r"(?:under|below|within|max(?:imum)?|less than)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})"
+        r"(?!\s*(?:min|mins|minutes|hr|hrs|hours|km|kms)\b)",
+        low,
+    )
     if m_budget:
         constraints["max_total"] = int(m_budget.group(1))
 
@@ -467,9 +569,14 @@ class PreparedAgentTurn:
     explicit_confirm: bool
     had_pending_preview: bool
     high_value_ack_asked: bool
+    high_value_ack_confirmation_id: str | None
     live_cart: dict[str, Any]
     prior_msgs: list[dict[str, str]]
     has_prior_assistant_turns: bool
+    has_catalog_referent: bool
+    verified_referent_dish_ids: frozenset[str]
+    verified_option_count: int
+    scope_decision: ScopeDecision
 
 
 def prepare_agent_turn(
@@ -490,26 +597,59 @@ def prepare_agent_turn(
         created_at=now,
     )
     conversation.messages.append(user_msg)
-    if conversation.title == "New order chat" and cleaned_content:
-        conversation.title = cleaned_content[:72]
-
-    state = _update_session_constraints(conversation.state_json or {}, user_content)
-    explicit_confirm = is_explicit_order_confirmation(user_content)
-    had_pending_preview = bool(state.get("pending_preview"))
-    high_value_ack_asked = bool(state.get("high_value_ack_asked"))
 
     # Load authoritative live DB cart BEFORE db.commit() so the read stays in the
     # same transaction and NO open transaction persists across LLM / SSE waits.
     live_cart: dict[str, Any] = commerce_service.get_cart(db, user).model_dump(mode="json")
 
-    # Build LLM message history from the already-loaded conversation messages (last 16)
-    ordered_msgs = sorted(conversation.messages, key=lambda m: _ensure_utc(m.created_at))[-16:]
-    has_prior_assistant_turns = any(m.role == "assistant" for m in ordered_msgs)
-    prior_msgs: list[dict[str, str]] = [
-        {"role": m.role, "content": m.content}
-        for m in ordered_msgs
-        if m.role in ("user", "assistant")
-    ]
+    # Build LLM message history excluding any prior rejected OOD/prompt-injection turns
+    # using explicit stable message IDs (never adjacent-index pairing).
+    all_ordered_msgs = sorted(conversation.messages, key=lambda m: _ensure_utc(m.created_at))
+    prior_msgs, has_prior_assistant_turns = _filter_trusted_llm_history(
+        all_ordered_msgs,
+        current_user_msg_id=user_msg.id,
+    )
+
+    existing_state = dict(conversation.state_json or {})
+    had_pending_preview = bool(existing_state.get("pending_preview"))
+    high_value_ack_asked = bool(existing_state.get("high_value_ack_asked"))
+    high_value_ack_confirmation_id = (
+        str(existing_state["high_value_ack_confirmation_id"])
+        if existing_state.get("high_value_ack_confirmation_id")
+        else None
+    )
+
+    # Verify previously presented catalog referents live against the DB
+    has_catalog_referent, verified_referent_dish_ids, verified_option_count = (
+        _verify_presented_referents_in_db(db, existing_state.get("presented_referents"))
+    )
+
+    # Evaluate deterministic Out-of-Domain scope guardrail BEFORE mutating constraints or calling LLM
+    scope_decision = evaluate_scope(
+        cleaned_content,
+        has_prior_assistant_turns=has_prior_assistant_turns,
+        cart_has_items=bool(live_cart.get("items")),
+        has_pending_preview=had_pending_preview,
+    )
+
+    if scope_decision.allowed:
+        if conversation.title == "New order chat" and cleaned_content:
+            conversation.title = cleaned_content[:72]
+        state = _update_session_constraints(existing_state, user_content)
+        explicit_confirm = is_explicit_order_confirmation(user_content)
+    else:
+        # Tag rejected user message with stable-ID audit metadata so future history filtering
+        # never relies on adjacent index positions, while keeping conversation.state_json intact.
+        user_msg.preview_json = {
+            "_guardrail_audit": {
+                "rejected": True,
+                "role": "user",
+                "message_id": user_msg.id,
+                "scope_category": scope_decision.category,
+            }
+        }
+        state = existing_state
+        explicit_confirm = False
 
     # Ensure profile/preferences are materialized on `user` before session close
     _ = user.profile
@@ -527,9 +667,14 @@ def prepare_agent_turn(
         explicit_confirm=explicit_confirm,
         had_pending_preview=had_pending_preview,
         high_value_ack_asked=high_value_ack_asked,
+        high_value_ack_confirmation_id=high_value_ack_confirmation_id,
         live_cart=live_cart,
         prior_msgs=prior_msgs,
         has_prior_assistant_turns=has_prior_assistant_turns,
+        has_catalog_referent=has_catalog_referent,
+        verified_referent_dish_ids=verified_referent_dish_ids,
+        verified_option_count=verified_option_count,
+        scope_decision=scope_decision,
     )
 
 
@@ -590,6 +735,21 @@ def _persist_agent_turn_short_session(
         )
 
 
+def _run_authorized_mcp_tool(
+    user_id: str,
+    tool_name: str,
+    arguments: dict[str, Any],
+    action_authz: TurnActionAuthorization,
+) -> tuple[bool, dict[str, Any], float, str, str | None]:
+    """Bind the turn's deterministic per-action authorization policy to the worker
+    thread's ContextVar before invoking `execute_mcp_tool`."""
+    tok = current_turn_action_authz.set(action_authz)
+    try:
+        return execute_mcp_tool(user_id, tool_name, arguments)
+    finally:
+        current_turn_action_authz.reset(tok)
+
+
 async def stream_agent_turn_prepared(
     prepared: PreparedAgentTurn,
     *,
@@ -600,26 +760,127 @@ async def stream_agent_turn_prepared(
     """Run one conversational turn from a `PreparedAgentTurn` snapshot, ensuring zero DB
     connections or transactions stay open during LLM calls and SSE streaming."""
     t_total_start = time.perf_counter()
+    user = prepared.user
+    conversation_id = prepared.conversation_id
+    user_content = prepared.user_content
+    state = dict(prepared.state)
+
+    yield {
+        "event": "meta",
+        "data": {"conversation_id": conversation_id, "user_message_id": prepared.user_message_id},
+    }
+
+    # --- DETERMINISTIC OUT-OF-DOMAIN SCOPE ENFORCEMENT (BEFORE ANY LLM OR MCP CALL) ---
+    if not prepared.scope_decision.allowed:
+        refusal_text = prepared.scope_decision.refusal_message or OOD_REFUSAL_MESSAGE
+        turn_ttft_ms = round((time.perf_counter() - t_total_start) * 1000.0, 2)
+        yield {"event": "token", "data": {"delta": refusal_text}}
+
+        refusal_audit_meta = {
+            "_guardrail_audit": {
+                "rejected": True,
+                "role": "assistant",
+                "paired_user_message_id": prepared.user_message_id,
+                "scope_category": prepared.scope_decision.category,
+            }
+        }
+        if db is not None:
+            assistant_msg_id, assistant_created_at = persist_agent_turn_result(
+                db,
+                conversation_id=conversation_id,
+                final_text=refusal_text,
+                tool_traces=[],
+                latest_preview=refusal_audit_meta,
+                state=state,
+                conversation=conversation,
+            )
+        else:
+            assistant_msg_id, assistant_created_at = await asyncio.to_thread(
+                _persist_agent_turn_short_session,
+                conversation_id=conversation_id,
+                final_text=refusal_text,
+                tool_traces=[],
+                latest_preview=refusal_audit_meta,
+                state=state,
+            )
+
+        total_ms = round((time.perf_counter() - t_total_start) * 1000.0, 2)
+        log_event(
+            logger,
+            "agent_scope_rejected",
+            user_id=user.id,
+            conversation_id=conversation_id,
+            user_message_id=prepared.user_message_id,
+            assistant_message_id=assistant_msg_id,
+            scope_category=prepared.scope_decision.category,
+            ttft_ms=turn_ttft_ms,
+            total_ms=total_ms,
+        )
+        result_out = AgentTurnResultOut(
+            conversation_id=conversation_id,
+            assistant_message=ConversationMessageOut(
+                id=assistant_msg_id,
+                role="assistant",
+                content=refusal_text,
+                tool_traces=[],
+                preview=None,
+                created_at=assistant_created_at,
+            ),
+            tool_traces=[],
+            cart=None,
+            preview=None,
+            order=None,
+            provider="twiggy_genie",
+            model="domain_assistant",
+            llm_latency_ms=0.0,
+            tool_latency_ms=0.0,
+            total_latency_ms=total_ms,
+            usage=None,
+        )
+        yield {"event": "done", "data": result_out.model_dump(mode="json")}
+        return
+
     settings = get_settings()
     turn_deadline = time.monotonic() + max(1.0, float(settings.llm_turn_deadline_seconds))
     llm = provider or get_llm_provider()
     used_provider = llm.provider_name
     used_model = llm.model_name
 
-    user = prepared.user
-    conversation_id = prepared.conversation_id
-    user_content = prepared.user_content
-    state = dict(prepared.state)
-    explicit_confirm = prepared.explicit_confirm
     had_pending_preview = prepared.had_pending_preview
     high_value_ack_asked = prepared.high_value_ack_asked
     live_cart: dict[str, Any] = dict(prepared.live_cart)
-    cart_has_items = bool(live_cart.get("items"))
+    cart_items_list = live_cart.get("items") or []
+    cart_has_items = bool(cart_items_list)
+    cart_dish_ids = frozenset(
+        str(i["dish_id"]).strip().upper()
+        for i in cart_items_list
+        if isinstance(i, dict) and i.get("dish_id")
+    )
 
-    vague_clarification_required = is_underspecified_vague_request(
+    pending_preview_state = state.get("pending_preview") or {}
+    pending_cid = (
+        str(pending_preview_state["confirmation_id"])
+        if pending_preview_state.get("confirmation_id")
+        else None
+    )
+    action_authz: TurnActionAuthorization = evaluate_turn_action_authorization(
         user_content,
-        has_prior_assistant_turns=prepared.has_prior_assistant_turns,
+        has_valid_prior_assistant_turns=prepared.has_prior_assistant_turns,
+        has_catalog_referent=prepared.has_catalog_referent,
+        verified_referent_dish_ids=prepared.verified_referent_dish_ids,
+        verified_option_count=prepared.verified_option_count,
         cart_has_items=cart_has_items,
+        cart_dish_ids=cart_dish_ids,
+        had_pending_preview=had_pending_preview,
+        pending_confirmation_id=pending_cid,
+        requires_high_value_reconfirm=bool(pending_preview_state.get("requires_high_value_reconfirm", False)),
+        pending_total_amount=(
+            str(pending_preview_state.get("total_amount"))
+            if pending_preview_state.get("total_amount") is not None
+            else None
+        ),
+        high_value_ack_asked=high_value_ack_asked,
+        high_value_ack_confirmation_id=prepared.high_value_ack_confirmation_id,
     )
     checkout_ready_with_cart = (
         cart_has_items
@@ -629,11 +890,6 @@ async def stream_agent_turn_prepared(
     checkout_auto_preview_attempted = False
 
     llm_messages: list[dict[str, Any]] = list(prepared.prior_msgs)
-
-    yield {
-        "event": "meta",
-        "data": {"conversation_id": conversation_id, "user_message_id": prepared.user_message_id},
-    }
 
     tool_traces: list[ToolTraceEvent] = []
     latest_cart: dict[str, Any] | None = None
@@ -739,10 +995,11 @@ async def stream_agent_turn_prepared(
                     },
                 }
                 ok, payload, duration_ms, summary, error_code = await asyncio.to_thread(
-                    execute_mcp_tool,
+                    _run_authorized_mcp_tool,
                     user.id,
                     "preview_order",
                     {},
+                    action_authz,
                 )
                 total_tool_ms += duration_ms
                 trace = ToolTraceEvent(
@@ -760,12 +1017,25 @@ async def stream_agent_turn_prepared(
                 if ok:
                     latest_preview = payload
                     preview_generated_this_turn = True
+                    action_authz.preview_generated_this_turn = True
+                    action_authz.pending_confirmation_id = (
+                        str(payload.get("confirmation_id")) if payload.get("confirmation_id") else None
+                    )
+                    action_authz.requires_high_value_reconfirm = bool(
+                        payload.get("requires_high_value_reconfirm", False)
+                    )
+                    action_authz.pending_total_amount = (
+                        str(payload.get("total_amount")) if payload.get("total_amount") is not None else None
+                    )
+                    action_authz.prior_turn_high_value_ack_asked = False
+                    action_authz.high_value_ack_confirmation_id = None
                     state["pending_preview"] = {
                         "confirmation_id": payload.get("confirmation_id"),
                         "total_amount": payload.get("total_amount"),
                         "requires_high_value_reconfirm": payload.get("requires_high_value_reconfirm", False),
                     }
                     state["high_value_ack_asked"] = False
+                    state.pop("high_value_ack_confirmation_id", None)
                     yield {"event": "preview", "data": payload}
                 llm_messages.append(
                     {
@@ -943,10 +1213,11 @@ async def stream_agent_turn_prepared(
                     unique_keys_order.append(batch_call_key)
                     unique_coros.append(
                         asyncio.to_thread(
-                            execute_mcp_tool,
+                            _run_authorized_mcp_tool,
                             user.id,
                             tc.name,
                             tc.arguments,
+                            action_authz,
                         )
                     )
 
@@ -1007,6 +1278,7 @@ async def stream_agent_turn_prepared(
 
                 if ok:
                     latest_tool_payloads[tc.name] = payload
+                    _record_presented_referents(state, tc.name, payload)
                     if tc.name == "search_restaurants" and search_dedup_key is not None and not payload.get("restaurants"):
                         seen_zero_searches[search_dedup_key] = (payload, summary)
                     elif tc.name == "view_cart":
@@ -1039,89 +1311,31 @@ async def stream_agent_turn_prepared(
                 },
             }
 
-            # --- HARD CODE SAFETY GATES ---
-            blocked_payload: dict[str, Any] | None = None
-            if vague_clarification_required and tc.name in ("add_to_cart", "preview_order"):
-                blocked_payload = {
-                    "error": {
-                        "code": "CLARIFICATION_REQUIRED",
-                        "message": (
-                            "Cart mutation blocked by clarification policy: the user's request is too vague "
-                            "or missing an explicit dish/cuisine/restaurant selection. Do not add arbitrary items; "
-                            "ask ONE concise clarifying question first."
-                        ),
-                    }
-                }
-            elif tc.name == "place_order":
-                if not explicit_confirm or not had_pending_preview or preview_generated_this_turn:
-                    blocked_payload = {
-                        "error": {
-                            "code": "EXPLICIT_CONFIRMATION_REQUIRED",
-                            "message": (
-                                "Order placement blocked by safety gate: you must show the order preview "
-                                "and wait for an explicit affirmative confirmation from the user in a subsequent turn."
-                            ),
-                        }
-                    }
-                else:
-                    pending = state.get("pending_preview") or {}
-                    if pending.get("requires_high_value_reconfirm"):
-                        if not high_value_ack_asked:
-                            # First yes on >₹2,000 order -> require second explicit confirmation!
-                            state["high_value_ack_asked"] = True
-                            blocked_payload = {
-                                "error": {
-                                    "code": "HIGH_VALUE_SECOND_CONFIRMATION_REQUIRED",
-                                    "message": (
-                                        f"Order total ₹{pending.get('total_amount')} exceeds ₹2,000. "
-                                        "Ask the user for a SECOND explicit confirmation specifically acknowledging "
-                                        "the high-value total above ₹2,000 before placing."
-                                    ),
-                                }
-                            }
-                        else:
-                            # User explicitly confirmed the second prompt -> set high_value_confirmed=True
-                            tc.arguments["high_value_confirmed"] = True
-
-            if blocked_payload is not None:
-                err_code = blocked_payload["error"]["code"]
-                err_msg = blocked_payload["error"]["message"]
-                trace = ToolTraceEvent(
-                    step_id=step_id,
-                    tool_name=tc.name,
-                    label=label,
-                    arguments=tc.arguments,
-                    status="error",
-                    duration_ms=0.0,
-                    summary=err_msg,
-                    error_code=err_code,
-                )
-                tool_traces.append(trace)
-                yield {"event": "tool_end", "data": trace.model_dump(mode="json")}
-                llm_messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tc.id,
-                        "name": tc.name,
-                        "content": frame_untrusted_tool_output(tc.name, blocked_payload),
-                    }
-                )
-                continue
-
-            # Deduplicate identical zero-result search_restaurants calls within the same turn
+            # Deduplicate identical zero-result search_restaurants calls within the same turn.
+            # All deterministic per-action authorization checks (CLARIFICATION_REQUIRED,
+            # MUTATION_NOT_AUTHORIZED, CANCEL_INTENT_REQUIRED, EXPLICIT_CONFIRMATION_REQUIRED,
+            # HIGH_VALUE_SECOND_CONFIRMATION_REQUIRED) are enforced inside `execute_mcp_tool()`.
             dedup_key = _canonical_tool_args_key(tc.arguments) if tc.name == "search_restaurants" else None
             if dedup_key is not None and dedup_key in seen_zero_searches:
                 cached_payload, cached_summary = seen_zero_searches[dedup_key]
                 ok, payload, duration_ms, summary, error_code = True, cached_payload, 0.0, cached_summary, None
             else:
-                # Execute actual MCP tool via shared commerce service
                 ok, payload, duration_ms, summary, error_code = await asyncio.to_thread(
-                    execute_mcp_tool,
+                    _run_authorized_mcp_tool,
                     user.id,
                     tc.name,
                     tc.arguments,
+                    action_authz,
                 )
                 total_tool_ms += duration_ms
+
+            if tc.name == "place_order" and action_authz.requested_high_value_reconfirm_this_turn:
+                # Persist the second-confirmation prompt flag STRICTLY for a SUBSEQUENT user turn
+                # bound to this exact pending confirmation_id (never authorizes the current turn).
+                state["high_value_ack_asked"] = True
+                state["high_value_ack_confirmation_id"] = (
+                    (state.get("pending_preview") or {}).get("confirmation_id")
+                )
 
             trace = ToolTraceEvent(
                 step_id=step_id,
@@ -1138,31 +1352,53 @@ async def stream_agent_turn_prepared(
 
             if ok:
                 latest_tool_payloads[tc.name] = payload
+                _record_presented_referents(state, tc.name, payload)
                 if tc.name == "search_restaurants" and dedup_key is not None and not payload.get("restaurants"):
                     seen_zero_searches[dedup_key] = (payload, summary)
                 elif tc.name in ("add_to_cart", "view_cart"):
                     latest_cart = payload
                     live_cart = payload
                     if tc.name == "add_to_cart":
-                        # Cart changed -> invalidate cached preview state
+                        # Cart changed -> invalidate cached preview state & revoke same-turn place_order
                         state.pop("pending_preview", None)
                         state["high_value_ack_asked"] = False
+                        state.pop("high_value_ack_confirmation_id", None)
+                        action_authz.allow_place_order = False
+                        action_authz.prior_turn_high_value_ack_asked = False
+                        action_authz.high_value_ack_confirmation_id = None
                     yield {"event": "cart_update", "data": payload}
                 elif tc.name == "preview_order":
                     latest_preview = payload
                     preview_generated_this_turn = True
+                    action_authz.preview_generated_this_turn = True
+                    action_authz.pending_confirmation_id = (
+                        str(payload.get("confirmation_id")) if payload.get("confirmation_id") else None
+                    )
+                    action_authz.requires_high_value_reconfirm = bool(
+                        payload.get("requires_high_value_reconfirm", False)
+                    )
+                    action_authz.pending_total_amount = (
+                        str(payload.get("total_amount")) if payload.get("total_amount") is not None else None
+                    )
+                    action_authz.prior_turn_high_value_ack_asked = False
+                    action_authz.high_value_ack_confirmation_id = None
                     state["pending_preview"] = {
                         "confirmation_id": payload.get("confirmation_id"),
                         "total_amount": payload.get("total_amount"),
                         "requires_high_value_reconfirm": payload.get("requires_high_value_reconfirm", False),
                     }
                     state["high_value_ack_asked"] = False
+                    state.pop("high_value_ack_confirmation_id", None)
                     yield {"event": "preview", "data": payload}
                 elif tc.name == "place_order":
                     latest_order = payload
                     state.pop("pending_preview", None)
                     state["high_value_ack_asked"] = False
+                    state.pop("high_value_ack_confirmation_id", None)
                     state["last_order_id"] = payload.get("id")
+                    action_authz.allow_place_order = False
+                    action_authz.prior_turn_high_value_ack_asked = False
+                    action_authz.high_value_ack_confirmation_id = None
                     yield {"event": "order_placed", "data": payload}
                     # Deterministic empty cart projection (place_order clears cart atomically in DB)
                     empty_cart = _build_empty_cart_after_order(
@@ -1175,7 +1411,7 @@ async def stream_agent_turn_prepared(
                         yield {"event": "cart_update", "data": empty_cart}
                     else:
                         cart_ok, cart_payload, _, _, _ = await asyncio.to_thread(
-                            execute_mcp_tool, user.id, "view_cart", {}
+                            _run_authorized_mcp_tool, user.id, "view_cart", {}, action_authz
                         )
                         if cart_ok:
                             latest_cart = cart_payload

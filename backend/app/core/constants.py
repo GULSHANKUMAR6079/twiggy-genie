@@ -1,5 +1,7 @@
 """Shared constants: city centroids, diet & allergen canonical maps."""
 
+import re
+import unicodedata
 from decimal import Decimal
 
 ALLOWED_DIETS: frozenset[str] = frozenset({"veg", "jain", "eggetarian", "nonveg"})
@@ -61,9 +63,15 @@ DELIVERY_FEE_BASE = Decimal("25.00")
 FREE_DELIVERY_THRESHOLD = Decimal("500.00")
 
 
+def _strip_control_and_format(raw: str) -> str:
+    normalized = unicodedata.normalize("NFKC", str(raw))
+    cleaned = "".join(ch for ch in normalized if unicodedata.category(ch) not in ("Cc", "Cf"))
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def canonicalize_allergen(raw: str) -> str:
-    cleaned = raw.strip().lower().replace("-", "_")
-    return ALLERGEN_ALIASES.get(cleaned, cleaned)
+    cleaned = _strip_control_and_format(raw).lower().replace("-", "_")
+    return ALLERGEN_ALIASES.get(cleaned, cleaned[:40])
 
 
 def canonicalize_allergens(items: list[str] | None) -> list[str]:
@@ -72,17 +80,17 @@ def canonicalize_allergens(items: list[str] | None) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
     for item in items:
-        if not item or not item.strip():
+        if not item or not str(item).strip():
             continue
         c = canonicalize_allergen(item)
-        if c not in seen:
+        if c and c not in seen:
             seen.add(c)
             out.append(c)
     return out
 
 
 def canonicalize_city(raw: str) -> str:
-    cleaned = raw.strip()
+    cleaned = _strip_control_and_format(raw)[:80]
     for city in CITY_CENTERS:
         if city.lower() == cleaned.lower():
             return city

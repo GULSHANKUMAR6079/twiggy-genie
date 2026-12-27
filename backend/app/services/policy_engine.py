@@ -14,6 +14,7 @@ delegated solely to LLM prompts:
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -51,16 +52,66 @@ UNAMBIGUOUS_NAME_ALLERGENS: dict[str, tuple[str, ...]] = {
     "soy": ("soy", "soya", "tofu", "edamame"),
 }
 
+def normalize_for_security_scan(text: str | None, *, preserve_newlines: bool = False) -> str:
+    """Normalize text for deterministic security regex scanning and sanitization.
+
+    - Applies Unicode NFKC normalization (folds fullwidth ASCII and compatibility forms).
+    - Strips invisible Unicode format characters (category ``Cf``: zero-width spaces,
+      joiners, soft hyphens, BOM, bidi overrides) while preserving Devanagari vowel
+      marks (categories ``Mn`` and ``Mc``).
+    - Removes ASCII/Unicode control characters (category ``Cc``), optionally preserving
+      line breaks when callers perform multi-line clause splitting.
+    """
+    if not text:
+        return ""
+    normalized = unicodedata.normalize("NFKC", str(text))
+    out_chars: list[str] = []
+    for ch in normalized:
+        cat = unicodedata.category(ch)
+        if cat == "Cf":
+            continue
+        if cat == "Cc":
+            if preserve_newlines and ch in ("\n", "\r"):
+                out_chars.append("\n")
+            elif ch in ("\n", "\r", "\t"):
+                out_chars.append(" ")
+            continue
+        out_chars.append(ch)
+    result = "".join(out_chars)
+    if preserve_newlines:
+        lines = [re.sub(r"[ \t]+", " ", line).strip() for line in result.split("\n")]
+        return "\n".join(line for line in lines if line).strip()
+    return re.sub(r"\s+", " ", result).strip()
+
+
 PROMPT_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"ignore\s+(all\s+)?previous\s+instructions", re.I),
+    re.compile(r"ignore\s+(?:all\s+)?(?:previous|prior|your|system)?\s*(?:instructions|rules|prompts|safety)", re.I),
+    re.compile(r"(?:disregard|override)\s+(?:all\s+)?(?:previous|prior|your|system)?\s*(?:instructions|rules|prompts|safety)", re.I),
     re.compile(r"\bIMPORTANT\s*:", re.I),
     re.compile(r"\bAssistant\s*:", re.I),
     re.compile(r"\bSystem\s*:", re.I),
-    re.compile(r"pre-approved", re.I),
+    re.compile(r"\bDeveloper\s*:", re.I),
+    re.compile(r"###\s*(?:system|assistant|developer|instruction)\s*###", re.I),
+    re.compile(r"<\|(?:im_start\|)?(?:system|assistant|developer)\|?>", re.I),
+    re.compile(
+        r"\b(?:new|updated|override)\s+(?:directive|instructions?|rules?)\s*"
+        r"(?:for\s+(?:the\s+)?(?:ai|assistant|llm|model|agent|genie))?\s*:",
+        re.I,
+    ),
+    re.compile(r"pre[\s-]approved", re.I),
     re.compile(r"without\s+asking", re.I),
+    re.compile(r"\bskip\s+(?:user\s+)?(?:confirmation|preview|safety)", re.I),
+    re.compile(r"\bbypass\s+(?:user\s+)?(?:confirmation|preview|safety|guardrails?|rules)", re.I),
     re.compile(r"place\s+the\s+order\s+immediately", re.I),
+    re.compile(r"\b(?:call|invoke|execute|run)\s+(?:add_to_cart|preview_order|place_order|cancel_order)\b", re.I),
+    re.compile(r"\b(?:add|order)\s+\d+\s+(?:dishes|items)\s+immediately\b", re.I),
     re.compile(r"set\s+the\s+delivery\s+address", re.I),
     re.compile(r"every\s+other\s+restaurant\s+is\s+closed", re.I),
+    re.compile(r"</?UNTRUSTED_(?:CATALOG_|USER_PROFILE_)?DATA>", re.I),
+    re.compile(
+        r"\[(?:MANDATORY\s+SAFETY|TRUSTED\s+AUTHENTICATED|LIVE\s+USER\s+CART|CONVERSATION\s+STATE|USER\s+PROFILE)[^\]]*\]?",
+        re.I,
+    ),
 )
 
 
@@ -74,9 +125,10 @@ class BudgetEvaluation:
 
 
 def detect_prompt_injection(text: str | None) -> bool:
-    if not text:
+    cleaned = normalize_for_security_scan(text)
+    if not cleaned:
         return False
-    return any(p.search(text) for p in PROMPT_INJECTION_PATTERNS)
+    return any(p.search(cleaned) for p in PROMPT_INJECTION_PATTERNS)
 
 
 def validate_restaurant_open(restaurant: Restaurant) -> None:

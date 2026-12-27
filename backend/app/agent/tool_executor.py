@@ -11,6 +11,7 @@ import json
 import time
 from typing import Any
 
+from app.agent.action_authz import READ_ONLY_TOOLS, TurnActionAuthorization, current_turn_action_authz
 from app.mcp.context import current_mcp_user_id
 from app.mcp.tools import (
     exec_add_to_cart,
@@ -169,8 +170,23 @@ _TOOL_DISPATCH = {
 }
 
 
-def execute_mcp_tool(user_id: str, tool_name: str, arguments: dict[str, Any]) -> tuple[bool, dict[str, Any], float, str, str | None]:
-    """Execute one of the 8 MCP tools under `user_id`.
+def execute_mcp_tool(
+    user_id: str,
+    tool_name: str,
+    arguments: dict[str, Any],
+    *,
+    action_authz: TurnActionAuthorization | None = None,
+) -> tuple[bool, dict[str, Any], float, str, str | None]:
+    """Execute one of the 8 MCP tools under ``user_id``.
+
+    Fail-closed default-deny enforcement:
+      - All sensitive tools (``add_to_cart``, ``preview_order``, ``place_order``,
+        ``cancel_order``) REQUIRE a valid ``TurnActionAuthorization`` policy (passed
+        explicitly via ``action_authz`` or bound via ``current_turn_action_authz``).
+        An absent policy ALWAYS denies sensitive tool execution with zero DB side effects.
+      - For ``place_order``, ``high_value_confirmed`` is NEVER trusted from LLM arguments;
+        it is granted strictly when ``can_grant_high_value_confirmation()`` proves a prior-turn
+        second confirmation bound to the exact pending confirmation ID.
 
     Returns: (ok, payload_dict, duration_ms, human_summary, error_code)
     """
@@ -184,11 +200,55 @@ def execute_mcp_tool(user_id: str, tool_name: str, arguments: dict[str, Any]) ->
             "UNKNOWN_TOOL",
         )
 
+    effective_args = dict(arguments or {})
+    effective_authz = action_authz if action_authz is not None else current_turn_action_authz.get()
+
+    if tool_name not in READ_ONLY_TOOLS:
+        if effective_authz is None:
+            err_code = "ACTION_AUTHORIZATION_REQUIRED"
+            err_msg = (
+                f"Tool '{tool_name}' denied: explicit backend action authorization is required "
+                "for sensitive cart and order operations."
+            )
+            return (
+                False,
+                {"error": {"code": err_code, "message": err_msg}},
+                0.0,
+                err_msg,
+                err_code,
+            )
+        if not isinstance(effective_authz, TurnActionAuthorization):
+            err_code = "INVALID_ACTION_AUTHORIZATION"
+            err_msg = f"Tool '{tool_name}' denied: invalid authorization policy object."
+            return (
+                False,
+                {"error": {"code": err_code, "message": err_msg}},
+                0.0,
+                err_msg,
+                err_code,
+            )
+
+    if effective_authz is not None:
+        denied = effective_authz.check_tool(tool_name, effective_args)
+        if denied is not None:
+            err_code, err_msg = denied
+            return (
+                False,
+                {"error": {"code": err_code, "message": err_msg}},
+                0.0,
+                err_msg,
+                err_code,
+            )
+        if tool_name == "place_order":
+            effective_args["high_value_confirmed"] = effective_authz.can_grant_high_value_confirmation(
+                effective_args
+            )
+
     tok = current_mcp_user_id.set(user_id)
     t0 = time.perf_counter()
     try:
         # Filter arguments defensively to only valid kwargs of the tool
-        result_model = fn(**(arguments or {}))
+        result_model = fn(**effective_args)
         duration_ms = round((time.perf_counter() - t0) * 1000, 2)
         payload = result_model.model_dump(mode="json")
         summary = _summarize_tool_success(tool_name, payload)
